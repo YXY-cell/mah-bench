@@ -1,0 +1,93 @@
+{
+  "tariffs": {
+    "gpt-6.2-sol": [
+      {
+        "from": "2026-11-01",
+        "currency": "USD",
+        "input": 2,
+        "output": 10,
+        "cached": 0.1,
+        "write": 2.5,
+        "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+        "label": "OpenAI Standard"
+      }
+    ],
+    "gpt-6.2-astra": [
+      {
+        "from": "2026-11-01",
+        "currency": "USD",
+        "input": 8,
+        "output": 40,
+        "cached": 0.4,
+        "write": 10,
+        "source": "https://developers.openai.com/api/docs/models/gpt-6.2-astra",
+        "label": "OpenAI Standard · ≤272K 输入"
+      }
+    ],
+    "gemini-4-neon": [
+      {
+        "from": "2026-11-01",
+        "currency": "USD",
+        "input": 3,
+        "output": 15,
+        "cached": 0.15,
+        "source": "https://aistudio.google.com/docs/pricing#gemini-4-neon",
+        "label": "Google Standard"
+      }
+    ],
+    "gemini-4-argon": [
+      {
+        "from": "2026-11-01",
+        "currency": "USD",
+        "input": 2,
+        "output": 10,
+        "cached": 0.1,
+        "source": "https://aistudio.google.com/docs/pricing#gemini-4-argon",
+        "label": "Google Standard · 11 月价"
+      },
+      {
+        "from": "2026-12-01",
+        "currency": "USD",
+        "input": 4,
+        "output": 20,
+        "cached": 0.2,
+        "source": "https://aistudio.google.com/docs/pricing#gemini-4-argon",
+        "label": "Google Standard · 12 月价"
+      }
+    ],
+    "qwen3.8-flash": [
+      {
+        "from": "2026-11-01",
+        "currency": "CNY",
+        "input": 0.8,
+        "output": 2.7,
+        "cached": 0.1,
+        "write": 1.25,
+        "source": "https://help.aliyun.com/zh/model-studio/qwen3-8-flash",
+        "label": "百炼 · 华北 2（北京）"
+      }
+    ],
+    "qwen4-max": [
+      {
+        "from": "2026-11-01",
+        "currency": "CNY",
+        "input": 10,
+        "output": 30,
+        "source": "https://help.aliyun.com/zh/model-studio/model-pricing",
+        "label": "百炼 · 北京公开价回算"
+      }
+    ],
+    "deepseek-flash": [
+      {
+        "from": "2026-11-01",
+        "currency": "USD",
+        "input": 0.3,
+        "output": 1.2,
+        "cached": 0.006,
+        "off_peak_multiplier": 0.5,
+        "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+        "label": "DeepSeek 开放 API · 峰谷价区间"
+      }
+    ]
+  }
+}
