@@ -2,12 +2,14 @@
 (function(){
  const $=id=>document.getElementById(id);
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const callProtocol=r=>r.protocol || (r.requested_protocol!=='auto' && r.requested_protocol) || '待探测';
  const fmt=(n,s='')=>n==null?'—':`${Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2})}${s}`;
  const active=s=>['运行中','排队中'].includes(s);
  const descriptions={
   frontend:'生成可预览的界面，核对布局、内容与控件状态',backend:'按规格处理后端数据，在隐藏判例上核对结果',project:'跟踪项目事件、依赖和状态变化',research:'核对给定数据上的统计计算与结论',daily:'在时间和资源约束下选择可行方案',tools:'在模拟系统中查证记录并提交操作',
   grounding:'根据给定材料核对事实与证据',instruction:'检查输出是否符合指定规则和限制',reasoning:'按题设条件推导可核验的结论',adaptation:'在规则或条件变化后修正答案'
  };
+ const target=r=>r.base_url || 'MyArtHub（https://myarthub.top）';
  const outcomes={full:'全对',partial:'部分正确',wrong:'错误',truncated:'输出截断',missing:'已尝试但缺测',unattempted:'尚未尝试'};
  let selected=null, signature='',busy=false, submitting=false,known=[],currentView='lab',config=null,lastLiveId=null;
  async function api(path,opts){const resp=await fetch(path,opts);const data=await resp.json();if(!resp.ok)throw Error(data.error||`HTTP ${resp.status}`);return data}
@@ -41,11 +43,11 @@
   for(const r of rows){
    const hash=r.measurement?.form_sha256;
    if(!r.model||!r.protocol||!hash||r.status!=='完成'||!Number.isFinite(r.summary.total)) continue;
-   const key=JSON.stringify([r.model,r.protocol,hash]);
-   if(!samples.has(key)) samples.set(key,{model:r.model,protocol:r.protocol,hash,scores:[]});
+   const key=JSON.stringify([r.model,target(r),r.protocol,hash]);
+   if(!samples.has(key)) samples.set(key,{model:r.model,target:target(r),protocol:r.protocol,hash,scores:[]});
    samples.get(key).scores.push(r.summary.total);
   }
-  const lines=Array.from(samples.values()).filter(g=>g.scores.length>1).map(g=>`<li>${esc(g.model)} · ${esc(g.protocol)} · 题本 ${esc(g.hash.slice(0,12))}：${g.scores.length} 次完整评测，最低 ${fmt(Math.min(...g.scores))} / 最高 ${fmt(Math.max(...g.scores))} 分</li>`);
+  const lines=Array.from(samples.values()).filter(g=>g.scores.length>1).map(g=>`<li>${esc(g.model)} · ${esc(g.target)} · ${esc(g.protocol)} · 题本 ${esc(g.hash.slice(0,12))}：${g.scores.length} 次完整评测，最低 ${fmt(Math.min(...g.scores))} / 最高 ${fmt(Math.max(...g.scores))} 分</li>`);
   return lines.length?`<h4>同条件重复测量</h4><ul>${lines.join('')}</ul>`:'';
  }
  function history(){
@@ -69,7 +71,7 @@
      return `<td>${fmt(g?.score)}${g&&g.graded<g.planned?'*':''}</td>`;
     }).join('');
     const perf=performance?`<td>${fmt(s.tps)}</td><td>${fmt(s.cache.rate,'%')} (${s.cache.known}/${s.cache.attempted})</td>`:'';
-    return `<tr><td><button class="link" data-id="${esc(r.id)}">${esc(r.model)}</button><br><small>${esc(r.protocol||'待探测')}</small></td><td>${esc(r.status)}</td><td>${s.total==null?`区间 ${s.bounds.map(n=>fmt(n)).join('–')}`:fmt(s.total)}</td><td>${fmt(s.graded)}/${fmt(r.planned)}</td>${scores}${perf}<td>${esc(price(r))}<br><small>${s.priced}/${s.attempted} 笔</small></td><td>${esc(new Date(r.started).toLocaleString('zh-CN'))}</td></tr>`;
+    return `<tr><td><button class="link" data-id="${esc(r.id)}">${esc(r.model)}</button><br><small>${esc(target(r))} · ${esc(callProtocol(r))}</small></td><td>${esc(r.status)}</td><td>${s.total==null?`区间 ${s.bounds.map(n=>fmt(n)).join('–')}`:fmt(s.total)}</td><td>${fmt(s.graded)}/${fmt(r.planned)}</td>${scores}${perf}<td>${esc(price(r))}<br><small>${s.priced}/${s.attempted} 笔</small></td><td>${esc(new Date(r.started).toLocaleString('zh-CN'))}</td></tr>`;
    }).join('');
    return `<h3>${esc(papers[filter])} · ${esc(version||'版本未记录')}</h3><table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${repeatability(rows)}`;
   }).join('')+'<small>* 该维度只显示已判题的均分。不同版本的成绩请分开解读。</small>';
@@ -82,7 +84,7 @@
    Regression.render(r,known,api);
    Regression.artifacts(r);
   $('empty').hidden=true;$('report').hidden=false;$('runTitle').textContent=r.model;
-  $('runMeta').textContent=`${new Date(r.started).toLocaleString('zh-CN')} · ${r.version} · ${r.protocol||'正在探测协议'}`;
+  $('runMeta').textContent=`${new Date(r.started).toLocaleString('zh-CN')} · ${r.version} · ${target(r)} · ${callProtocol(r)}`;
   $('stop').hidden=!active(r.status);$('stop').disabled=stopping===r.id;$('stop').textContent=stopping===r.id?'等待当前请求结束…':'停止评测';$('download').href=`/api/runs/${r.id}/export`;
   const elapsed=r.ended?Math.max(0,(Date.parse(r.ended)-Date.parse(r.started))/1000):null;
   $('progress').innerHTML=`<div class="progressline"><span><b class="status">${esc(r.status)}</b>${esc(r.stage)}</span><small>${s.graded}/${r.planned} 题可评分 · ${s.ok}/${s.attempted} 次请求完整${elapsed!=null?' · '+fmt(elapsed,' 秒'):''}</small></div><div class="bar"><i style="width:${100*s.graded/r.planned}%"></i></div>`;
@@ -102,26 +104,44 @@
  }
  let singleLocked=true, submissionVersion=0;
  const keyInput=$('apiKey');
+ const baseInput=$('baseUrl'), protocolInput=$('protocol');
+ const protocols=['gemini','chat','messages','responses'];
+ function targetError(base){
+  if(!base)return '';
+  try{
+   const url=new URL(base);
+   if(!/^https:\/\/[^/]/.test(base)||/[\s\\?#@]/.test(base)||url.protocol!=='https:'||url.username||url.password)throw Error();
+  }catch{return '请输入完整的公网 HTTPS API 基址，不含凭据、查询或片段。'}
+  if(!protocols.includes(protocolInput.value))return '请为自定义 API 基址选择调用协议。';
+  return '';
+ }
  const queueModels=()=>$('queueInput').value.split(/[\n,，\s]+/).filter(Boolean);
  function syncSubmission(){
   const ready=config?.manual_key===true && config.configured===true;
-  const locked=submitting || !ready || !keyInput.value.trim();
+  const base=baseInput.value.trim();
+  if(!base)protocolInput.value='auto';
+  protocolInput.disabled=submitting || !base;
+  baseInput.readOnly=submitting;
+  const error=targetError(base);
+  $('keyHelp').textContent=error || `本次密钥将发往 ${target({base_url:base})}。请使用该站点签发的密钥。提交成功后清空密钥框。`;
+  const locked=submitting || !ready || !keyInput.value.trim() || !!error;
   $('start').disabled=!!locked || singleLocked || !$('model').value.trim();
   $('enqueueBtn').disabled=!!locked || !queueModels().length;
   keyInput.readOnly=submitting;
  }
- for(const el of [keyInput,$('model'),$('queueInput')])el.oninput=syncSubmission;
+ protocolInput.onchange=syncSubmission;
+ for(const el of [baseInput,keyInput,$('model'),$('queueInput')])el.oninput=syncSubmission;
  function renderQueue(q){
   const items=q?.queue||[], cur=q?.current;
   $('clearQueue').hidden=!items.length;
   singleLocked=!!cur || !!items.length || known.some(r=>active(r.status));
   syncSubmission();
-  if(cur&&items.length){$('queueSummary').textContent=`正在评测 ${cur.model} · 队列中还有 ${items.length} 个模型等待`}
-  else if(cur){$('queueSummary').textContent=`正在评测 ${cur.model} · 可继续添加模型到等待队列`}
+  if(cur&&items.length){$('queueSummary').textContent=`正在评测 ${cur.model} · ${target(cur)} · ${cur.protocol || 'auto'} · 队列中还有 ${items.length} 个模型等待`}
+  else if(cur){$('queueSummary').textContent=`正在评测 ${cur.model} · ${target(cur)} · ${cur.protocol || 'auto'} · 可继续添加模型到等待队列`}
   else if(items.length){$('queueSummary').textContent=`队列中有 ${items.length} 个模型等待按序评测`}
   else{$('queueSummary').textContent='按顺序逐个评测队列中的模型'}
   $('queueList').hidden=!items.length;
-  $('queueList').innerHTML=items.map((item,idx)=>`<li><b>#${idx+1}</b><span>${esc(item.model)} · ${esc(papers[item.suite]||papers.challenge)}</span><button type="button" class="queue-remove" data-qid="${esc(item.qid)}" title="移出队列">✕</button></li>`).join('');
+  $('queueList').innerHTML=items.map((item,idx)=>`<li><b>#${idx+1}</b><span>${esc(item.model)} · ${esc(target(item))} · ${esc(item.protocol||'auto')} · ${esc(papers[item.suite]||papers.challenge)}</span><button type="button" class="queue-remove" data-qid="${esc(item.qid)}" title="移出队列">✕</button></li>`).join('');
   $('queueList').querySelectorAll('[data-qid]').forEach(btn=>btn.onclick=async()=>{try{await post('/api/queue/remove',{qid:btn.dataset.qid});await refresh()}catch(e){alertText(e.message)}});
  }
  async function refresh(){
@@ -134,7 +154,7 @@
    if(live&&live.id!==lastLiveId){if(!selected||selected===lastLiveId){selected=live.id;signature='';localStorage.setItem('myarthub-bench-selected',selected)}lastLiveId=live.id}
    if(!selected){const prev=localStorage.getItem('myarthub-bench-selected');selected=live?.id||known.find(r=>r.id===prev)?.id||known[0]?.id}
    const row=known.find(r=>r.id===selected);
-   if(row){const sig=[row.id,row.status,row.stage,row.summary.attempted,row.summary.graded].join('|');if(sig!==signature){const r=await api('/api/runs/'+row.id);if(r.id===selected){render(r);signature=sig}}}
+   if(row){const sig=[row.id,row.base_url,row.protocol,row.status,row.stage,row.summary.attempted,row.summary.graded].join('|');if(sig!==signature){const r=await api('/api/runs/'+row.id);if(r.id===selected){render(r);signature=sig}}}
    history();
   }catch(e){alertText('本地服务连接失败。'+e.message)}finally{busy=false}
  }
@@ -152,7 +172,7 @@
   try{
    const models=queued?{models:queueModels()}:{model:$('model').value.trim()};
    const result=await post(queued?'/api/queue':'/api/runs',{
-    ...models,suite:$('paper').value,api_key:keyInput.value.trim()
+    ...models,base_url:baseInput.value.trim(),protocol:protocolInput.value,suite:$('paper').value,api_key:keyInput.value.trim()
    });
    keyInput.value='';
    // A poll started before acceptance must not unlock the single-run button.

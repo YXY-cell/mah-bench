@@ -51,7 +51,8 @@ class WebTests(unittest.TestCase):
             with self.assertRaises(error.HTTPError) as blocked:
                 api('/api/runs',{'model':'demo','api_key':'local-test-key'},False)
             self.assertEqual(blocked.exception.code,403)
-            ident=api('/api/runs',{'model':'demo','api_key':'local-test-key'})['id']
+            ident=api('/api/runs',{'model':'demo','api_key':'local-test-key',
+                                    'base_url':'https://beidaotoken.cloud/v1beta/','protocol':'gemini'})['id']
             self.assertTrue(ready.wait(3))
             with self.assertRaises(error.HTTPError) as duplicate:
                 api('/api/runs',{'model':'demo','api_key':'local-test-key'})
@@ -64,6 +65,9 @@ class WebTests(unittest.TestCase):
             self.assertEqual(api(path)['status'],'已停止')
             exported=api(path+'/export')
             self.assertEqual(len(exported['requests']),1)
+            self.assertEqual((exported['base_url'],exported['requested_protocol'],exported['protocol']),
+                             ('https://beidaotoken.cloud/v1beta','gemini','gemini'))
+            self.assertIsNone(exported['rate'])
             self.assertNotIn('local-test-key',json.dumps(exported))
 
     def test_queue_runs_models_in_order_and_supports_remove_clear(self):

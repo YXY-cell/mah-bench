@@ -29,6 +29,8 @@ const Regression = (() => {
     if ((r.suite ?? 'challenge') !== 'challenge' || r.status !== '完成' || !r.id ||
         !values.every(v => typeof v === 'string' && v.trim()) || !/^[0-9a-f]{64}$/.test(values[3]) ||
         !/(Z|[+-]\d\d:\d\d)$/.test(r.started) || !Number.isFinite(Date.parse(r.started))) return null;
+    // Keep saved baseline keys compatible for the historical default route.
+    if (r.base_url) values.push(r.base_url);
     return JSON.stringify(values);
   }
   function display(data, host) {
@@ -66,7 +68,8 @@ const Regression = (() => {
     const choices = key ? known.filter(b => conditions(b) === key && b.id !== r.id && Date.parse(b.started) < Date.parse(r.started)) : [];
     choices.sort((a,b) => Date.parse(b.started)-Date.parse(a.started) || a.id.localeCompare(b.id));
     select.replaceChildren(new Option(choices.length ? '请选择基线' : '暂无符合条件的较早记录', ''));
-    const storageKey = 'myarthub-regression-baseline:'+key;
+    // Store only the report id. Eligibility is rechecked including the destination.
+    const storageKey = 'myarthub-regression-baseline:'+JSON.stringify([r.model,r.protocol,r.version,r.measurement?.form_sha256]);
     let pinned = '';
     if (key) { try { pinned = localStorage.getItem(storageKey) || ''; } catch { /* Comparison still works without storage. */ } }
     for (const b of choices) select.add(new Option(`${new Date(b.started).toLocaleString('zh-CN')} · ${b.id} · 可评分 ${b.summary.graded}/${b.planned}`, b.id));

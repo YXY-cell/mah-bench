@@ -62,7 +62,8 @@ class ComparisonTests(unittest.TestCase):
 
     def test_eligibility_and_earlier_in_absolute_time(self):
         for key, value in [('status', '运行中'), ('status', '未完成'), ('suite', 'cs408'), ('id', 'before'),
-                           ('version', 'MAH-3.0'), ('model', 'other'), ('protocol', 'chat'), ('protocol', None),
+                           ('version', 'MAH-3.0'), ('model', 'other'), ('base_url', 'https://other.example/v1'),
+                           ('protocol', 'chat'), ('protocol', None),
                            ('started', self.a['started']), ('started', '2026-07-01T15:20:30+08:00'),
                            ('started', '2026-07-01T10:20:30'), ('measurement', {}),
                            ('measurement', dict(self.b['measurement'], form_sha256='b'*64))]:

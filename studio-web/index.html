@@ -6,15 +6,19 @@
 <section id="lab">
 <div class="hero"><div class="hero-copy"><h1>模型能力评测</h1><p>用同一套任务比较模型，逐题检查它答对了什么。</p></div>
 <form id="launch" autocomplete="off">
-<label for="apiKey">MyArtHub API 密钥（单测及等待队列共用）</label>
+<label for="baseUrl">API 基址（单测及队列共用）</label>
+<div class="inputrow"><input id="baseUrl" name="base_url" type="url" autocomplete="off" spellcheck="false" placeholder="https://beidaotoken.cloud/v1beta" aria-describedby="baseHelp"></div>
+<small id="baseHelp">留空使用 MyArtHub。自定义时填写服务商的公网 HTTPS 基址，保留所需的版本路径，例如 https://beidaotoken.cloud/v1beta。</small>
+<label for="protocol">调用协议</label><div class="inputrow"><select id="protocol" name="protocol" disabled><option value="auto">auto · MyArtHub 自动探测</option><option value="gemini">gemini · Gemini</option><option value="chat">chat · Chat Completions</option><option value="messages">messages · Anthropic Messages</option><option value="responses">responses · OpenAI Responses</option></select></div>
+<label for="apiKey">目标服务的 API 密钥</label>
 <div class="inputrow"><input id="apiKey" type="password" autocomplete="off" spellcheck="false" required aria-describedby="keyHelp config"></div>
-<small id="keyHelp">本地评测台使用此密钥访问固定站点 MyArtHub（https://myarthub.top）。请勿输入 DeepSeek 官方 API 密钥。每次提交被接受后都会清空输入框。</small><br>
-<label for="paper">选择试卷（单测及等待队列共用）</label><div class="inputrow"><select id="paper"><option value="challenge">通用挑战 · 正在读取题库</option><option value="cs408">考研 408 · 50 题</option><option value="math1">考研数学一 · 50 题</option></select></div><label for="model">MyArtHub 模型名</label><div class="inputrow"><input id="model" list="models" placeholder="例如 gpt-6.2-astra" autocomplete="off" maxlength="128" required><datalist id="models"><option>gpt-6.2-astra</option><option>gemini-4-neon</option><option>gemini-4-argon</option></datalist><button id="start" type="submit" class="primary" disabled>开始评测 <span aria-hidden="true">↗</span></button></div><small id="config">正在检查本地服务…</small></form></div>
+<small id="keyHelp">本次密钥将发往 MyArtHub（https://myarthub.top）。请使用该站点签发的密钥。提交成功后清空密钥框。</small><br>
+<label for="paper">选择试卷（单测及等待队列共用）</label><div class="inputrow"><select id="paper"><option value="challenge">通用挑战 · 正在读取题库</option><option value="cs408">考研 408 · 50 题</option><option value="math1">考研数学一 · 50 题</option></select></div><label for="model">目标服务的模型名</label><div class="inputrow"><input id="model" list="models" placeholder="例如 gpt-6.2-astra" autocomplete="off" maxlength="128" required><datalist id="models"><option>gpt-6.2-astra</option><option>gemini-4-neon</option><option>gemini-4-argon</option></datalist><button id="start" type="submit" class="primary" disabled>开始评测 <span aria-hidden="true">↗</span></button></div><small id="config">正在检查本地服务…</small></form></div>
 <p id="paperNote" class="muted"></p><details id="challengePreview" class="panel"><summary>查看通用挑战各项任务</summary><div id="preview" class="cards"></div></details><details id="paperPreview" class="panel" hidden><summary>预览本卷 50 道题（不调用模型）</summary><ol id="paperQuestions"></ol></details>
 <p id="alert" role="alert" hidden></p>
 <section id="queuePanel" class="panel queue-panel">
 <div class="queue-head"><div><h3>等待队列</h3><small id="queueSummary" class="muted">按顺序逐个评测队列中的模型</small></div><button id="clearQueue" type="button" class="secondary" hidden>清空队列</button></div>
-<small id="queueHelp">使用上方的 MyArtHub 密钥。可按 Ctrl+Enter 或 ⌘+Enter 加入队列。</small>
+<small id="queueHelp">使用上方选择的基址、协议、密钥和试卷。可按 Ctrl+Enter 或 ⌘+Enter 加入队列。</small>
 <form id="queueForm" class="queue-form"><textarea id="queueInput" aria-label="等待队列模型 ID" aria-describedby="queueHelp" required rows="2" placeholder="输入等待队列模型 ID（每行一个，或用逗号/空格分隔），例如：&#10;gpt-6.2-astra, gemini-4-neon, claude-haiku-5-5"></textarea><button id="enqueueBtn" class="primary" type="submit" disabled>加入队列</button></form>
 <ol id="queueList" class="queue-list" hidden></ol>
 </section>

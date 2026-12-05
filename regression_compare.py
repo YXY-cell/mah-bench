@@ -27,7 +27,7 @@ def _conditions(run):
     values = {key: run.get(key) for key in ('model', 'protocol', 'version')}
     if not all(isinstance(v, str) and v.strip() for v in values.values()):
         raise ValueError('记录缺少请求模型、协议或版本')
-    return dict(**values, form_sha256=sha)
+    return dict(**values, base_url=run.get('base_url') or '', form_sha256=sha)
 
 
 def _index(run):
@@ -76,7 +76,7 @@ def compare_runs(baseline, current):
     """Return JSON-ready percentage point deltas (current minus baseline), or raise ValueError."""
     conditions = _conditions(baseline)
     if _conditions(current) != conditions:
-        raise ValueError('请求模型、协议、版本和题本 SHA-256 必须一致')
+        raise ValueError('API 地址、请求模型、协议、版本和题本 SHA-256 必须一致')
     if baseline['id'] == current['id'] or _instant(baseline.get('started')) >= _instant(current.get('started')):
         raise ValueError('基线必须是开始时间更早的另一条记录')
     ids, weights, before = _index(baseline)

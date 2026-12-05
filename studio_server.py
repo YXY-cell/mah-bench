@@ -15,7 +15,8 @@ from studio_run import ACTIVE, GROUPS, ROOT, STORE, new_report, run, save
 from regression_compare import compare_runs
 from studio_frontend import preview_front
 from studio_exam import EXAMS, questions
-from studio_provider import valid_key
+from studio_provider import routes, valid_key
+from studio_endpoint import PROTOCOLS, route_config
 from studio_challenge import VERSION, TASKS
 from studio_challenge_tools import TOOLS
 
@@ -39,22 +40,24 @@ class PendingRun:
     model: str
     suite: str
     key: str = field(repr=False)
+    base_url: str = ''
+    protocol: str = 'auto'
 
     def public(self):
-        return dict(qid=self.qid, model=self.model, suite=self.suite)
+        return dict(qid=self.qid, model=self.model, suite=self.suite, base_url=self.base_url, protocol=self.protocol)
 
 
 def queue_snapshot_locked():
     return [item.public() for item in QUEUE]
 
 
-def start_report_locked(model, suite, key):
-    report=new_report(model, suite)
+def start_report_locked(model, suite, key, base_url='', protocol='auto'):
+    report=new_report(model, suite, base_url, protocol)
     stop=threading.Event()
     save(report)
     worker=threading.Thread(target=run_one,args=(report,stop,key),daemon=True)
     worker.start()  # Caller holds LOCK until CURRENT is published.
-    CURRENT.update(id=report['id'],model=model,suite=suite,stop=stop)
+    CURRENT.update(id=report['id'],model=model,suite=suite,stop=stop,report=report)
     return report
 
 
@@ -67,7 +70,7 @@ def run_one(report,stop,key):
             if QUEUE:
                 nxt=QUEUE.pop(0)
                 try:
-                    start_report_locked(nxt.model, nxt.suite, nxt.key)
+                    start_report_locked(nxt.model, nxt.suite, nxt.key, nxt.base_url, nxt.protocol)
                 except Exception:
                     # A failed handoff leaves no worker to drain pending keys.
                     QUEUE.clear()
@@ -110,7 +113,7 @@ class Page(BaseHTTPRequestHandler):
             return self.reply(200,(ASSETS/filename).read_bytes(),ctype+'; charset=utf-8')
         if path=='/api/status':
             return self.reply(200,dict(app='MyArtHub Bench',version=VERSION,manual_key=True,configured=True,
-                                       tasks=len(TASKS)+len(TOOLS),groups=GROUPS,exam_suites=list(EXAMS),
+                                       custom_protocols=PROTOCOLS,tasks=len(TASKS)+len(TOOLS),groups=GROUPS,exam_suites=list(EXAMS),
                                        task_catalog=[{k:t[k] for k in ('id','group','title')} for t in TASKS+TOOLS]))
         sample=re.fullmatch('/api/papers/challenge/sample/(F4[1-3])',path)
         if sample:
@@ -129,6 +132,9 @@ class Page(BaseHTTPRequestHandler):
         if path=='/api/queue':
             with LOCK:
                 cur={'id':CURRENT['id'],'model':CURRENT.get('model',''),'suite':CURRENT.get('suite','challenge')} if CURRENT else None
+                if cur:
+                    report=CURRENT.get('report',{})
+                    cur.update(base_url=report.get('base_url',''), protocol=report.get('protocol') or report.get('requested_protocol','auto'))
                 items=queue_snapshot_locked()
             return self.reply(200,{'current':cur,'queue':items})
         if path=='/api/archives':
@@ -205,6 +211,11 @@ class Page(BaseHTTPRequestHandler):
         key=args.pop('api_key',None)
         if self.path in ('/api/runs','/api/queue') and not valid_key(key):
             return self.reply(400,{'error':'请输入有效的 API Key'})
+        if self.path in ('/api/runs','/api/queue'):
+            try:
+                base_url, protocol = route_config(args.get('base_url',''), args.get('protocol','auto'), key)
+            except ValueError as exc:
+                return self.reply(400,{'error':str(exc)})
         suite=args.get('suite','challenge')
         if not isinstance(suite,str) or suite not in ('challenge', *EXAMS):
             return self.reply(400,{'error':'未知试卷'})
@@ -212,10 +223,14 @@ class Page(BaseHTTPRequestHandler):
             model=args.get('model')
             if not isinstance(model,str) or key in model or not re.fullmatch(MODEL,model.strip()):
                 return self.reply(400,{'error':'请输入站点提供的完整模型 ID（最多 128 个字符）'})
+            try:
+                list(routes(model.strip(), key, base_url, protocol))
+            except ValueError as exc:
+                return self.reply(400,{'error':str(exc)})
             with LOCK:
                 if CURRENT:
                     return self.reply(409,{'error':'已有评测进行中','id':CURRENT['id']})
-                report=start_report_locked(model.strip(), suite, key)
+                report=start_report_locked(model.strip(), suite, key, base_url, protocol)
             return self.reply(202,{'id':report['id']})
         if self.path=='/api/queue':
             raw=args.get('models') if 'models' in args else ([args['model']] if 'model' in args else None)
@@ -230,6 +245,10 @@ class Page(BaseHTTPRequestHandler):
                     continue
                 if key in name or not re.fullmatch(MODEL,name):
                     return self.reply(400,{'error':'模型 ID 格式无效'})
+                try:
+                    list(routes(name, key, base_url, protocol))
+                except ValueError as exc:
+                    return self.reply(400,{'error':str(exc)})
                 cleaned.append(name)
             if not cleaned:
                 return self.reply(400,{'error':'请至少输入一个模型 ID'})
@@ -238,9 +257,9 @@ class Page(BaseHTTPRequestHandler):
                     return self.reply(400,{'error':f'等待队列最多容纳 {MAX_QUEUE} 个模型'})
                 started=None
                 if not CURRENT:
-                    started=start_report_locked(cleaned.pop(0), suite, key)['id']
+                    started=start_report_locked(cleaned.pop(0), suite, key, base_url, protocol)['id']
                 for name in cleaned:
-                    QUEUE.append(PendingRun(uuid4().hex, name, suite, key))
+                    QUEUE.append(PendingRun(uuid4().hex, name, suite, key, base_url, protocol))
                 items=queue_snapshot_locked()
             return self.reply(202,{'started':started,'queued':len(cleaned),'queue':items})
         if self.path=='/api/queue/remove':

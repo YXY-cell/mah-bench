@@ -12,6 +12,7 @@ from uuid import uuid4
 from bench import SYSTEM, jobs
 from score import extract
 from studio_provider import routes, send, tariff, valid_key
+from studio_endpoint import route_config
 from studio_challenge import GROUPS, TASKS, VERSION, grade
 from studio_exam import EXAMS, LEVELS, questions, grade_exam
 from general_v3_measure import TEXT_CAP, TOOL_CAP, TOOL_TURNS, abnormal_checks, diagnostics, measurement, outcome
@@ -29,17 +30,20 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
-def new_report(model, suite='challenge'):
+def new_report(model, suite='challenge', base_url='', protocol='auto'):
+    base_url, protocol = route_config(base_url, protocol)
+    config = dict(base_url=base_url, requested_protocol=protocol, protocol=None,
+                  rate=None if base_url else tariff(model))
     if suite != 'challenge':
         name, version, _, _ = EXAMS[suite]
         tasks = questions(suite)
         return dict(id=uuid4().hex, version=version, suite=suite, suite_name=name, model=model,
-                    started=now(), status='排队中', stage='准备', protocol=None, planned=len(tasks),
-                    results=[], requests=[], rate=tariff(model),
+                    started=now(), status='排队中', stage='准备', **config, planned=len(tasks),
+                    results=[], requests=[],
                     weights={k:dict(title=k, weight=2*n, planned=n) for k,n in LEVELS.items()})
     return dict(id=uuid4().hex,version=VERSION,model=model,started=now(),status='排队中',stage='准备',
                 measurement=measurement(TASKS,TOOLS,RULES,GROUPS),
-                protocol=None,planned=len(PLANNED),results=[],requests=[],rate=tariff(model),
+                **config,planned=len(PLANNED),results=[],requests=[],
                 weights={k:dict(title=v[0],weight=v[1],planned=sum(t['group']==k for t in PLANNED))
                          for k,v in GROUPS.items()})
 
@@ -161,6 +165,7 @@ def public_row(raw,key):
 def run(r,stop,key,folder=STORE,transport=send):
     if not valid_key(key) or key in r['model']:
         raise ValueError('请输入有效的模型和 API Key')
+    base_url, requested = route_config(r.get('base_url',''), r.get('requested_protocol','auto'), key)
     def persist():
         save(r,folder)
     def check_stop():
@@ -200,7 +205,7 @@ def run(r,stop,key,folder=STORE,transport=send):
         r['status']='运行中'
         stage('检查模型接口')
         target=None
-        for candidate in routes(r['model'],key):
+        for candidate in routes(r['model'],key,base_url,requested):
             row=ask('连接',candidate,dict(id='probe',prompt='请只回复 OK。',cap=1024))
             if candidate['protocol']=='chat':
                 for _ in range(2):
@@ -221,7 +226,7 @@ def run(r,stop,key,folder=STORE,transport=send):
                 break
         if not target:
             raise StopRun('模型连接失败。'+title_error(row))
-        r['protocol']=target['protocol']
+        r.update(protocol=target['protocol'], base_url=target['base_url'])
         if r.get('suite') in EXAMS:
             for task in questions(r['suite']):
                 stage(task['id']+' · '+task['title'])

@@ -70,4 +70,4 @@ class ExamTests(unittest.TestCase):
             self.assertEqual([v.suite for v in srv.QUEUE],['cs408','math1'])
             with patch.object(srv,'run'):
                 srv.run_one({},threading.Event(),'offline-test-key');srv.run_one({},threading.Event(),'offline-test-key')
-            self.assertEqual([c.args for c in start.call_args_list],[('fake','cs408','offline-test-key'),('fake','math1','offline-test-key')])
+            self.assertEqual([c.args for c in start.call_args_list],[('fake','cs408','offline-test-key','','auto'),('fake','math1','offline-test-key','','auto')])

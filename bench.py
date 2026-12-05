@@ -175,7 +175,7 @@ def resolve_endpoint(target):
     return url if url.endswith(suffix) else url + suffix
 
 
-def call(job, target, timeout):
+def call(job, target, timeout, open_request=None):
     endpoint, secret = target['endpoint'], target['secret']
     clean = lambda s: s.replace(secret, '[redacted]')
     extras = target.get('params', {})
@@ -221,7 +221,8 @@ def call(job, target, timeout):
                   request_sha=sha(request_body.decode('utf-8')), timestamp=datetime.now(timezone.utc).isoformat())
     start = time.perf_counter()
     try:
-        with request.build_opener(NoRedirect).open(req, timeout=timeout) as response:
+        opener = open_request or request.build_opener(NoRedirect).open
+        with opener(req, timeout=timeout) as response:
             result.update(http=response.status, headers_s=time.perf_counter()-start,
                           request_id=clean(response.headers.get('x-request-id', '')) or None,
                           content_type=response.headers.get_content_type())

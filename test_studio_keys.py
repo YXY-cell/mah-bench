@@ -81,8 +81,8 @@ class KeyTests(unittest.TestCase):
             batch(['three'],self.second)
             for _ in range(3):
                 server.run_one({},Event(),self.first)
-            self.assertEqual([c.args for c in start.call_args_list],[('one','challenge',self.first),
-                             ('two','challenge',self.first),('three','challenge',self.second)])
+            self.assertEqual([c.args for c in start.call_args_list],[('one','challenge',self.first,'','auto'),
+                             ('two','challenge',self.first,'','auto'),('three','challenge',self.second,'','auto')])
             self.assertFalse(server.QUEUE or server.CURRENT)
 
     def test_upstream_content_cannot_escape_in_reports_or_errors(self):
@@ -128,6 +128,10 @@ class KeyTests(unittest.TestCase):
                     build.reset_mock()
                     build.return_value.open.side_effect=HTTPError(endpoint,302,'redirect',Message(),io.BytesIO(b''))
                     provider.send(job,target)
-                    build.assert_called_once_with(provider.NoRedirect)
+                    build.assert_called_once()
+                    proxy, handler, redirect=build.call_args.args
+                    self.assertEqual(proxy.proxies,{})
+                    self.assertEqual(type(handler).__name__,'PublicHTTPSHandler')
+                    self.assertIs(redirect,provider.NoRedirect)
                     build.return_value.open.assert_called_once()
             self.assertEqual(protocols,{'messages','gemini','responses','chat'})
