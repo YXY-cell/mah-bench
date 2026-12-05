@@ -239,6 +239,8 @@ def call(job, target, timeout, open_request=None):
                 result['error_detail'] = clean(str(upstream.get('message', '')))[:240]
         except (ValueError, OSError, AttributeError):
             pass
+        finally:
+            exc.close()
     except (TimeoutError, error.URLError, OSError, ValueError) as exc:
         result['error'] = clean(f'{type(exc).__name__}: {exc}')[:300]
     result.setdefault('e2e', time.perf_counter() - start)

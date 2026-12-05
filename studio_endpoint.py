@@ -38,7 +38,7 @@ def route_config(base_url='', protocol='auto', key=None):
     if not match or len(base_url) > 1024 or (key and key.lower() in base_url.lower()):
         raise ValueError(INVALID_BASE)
     host, port, path = match.groups()
-    if port is not None and not 1 <= int(port) <= 65535 or any(p in ('.', '..') for p in path.split('/')):
+    if (port is not None and not 1 <= int(port) <= 65535) or any(p in ('.', '..') for p in path.split('/')):
         raise ValueError(INVALID_BASE)
     host = host.lower()
     literal = host.strip('[]')
