@@ -4,6 +4,8 @@ import random
 import sqlite3
 from studio_challenge_advanced import EXTRA, payroll, sign_flips
 
+from v5_sql import SPECS as V5_SPECS, DDL as V5_DDL, FIXTURES as V5_FIXTURES
+
 SPECS = {
     'X01': ('双时态价格账本',
             'events(id INT, sku TEXT, effective INT, recorded INT, cents INT, voided INT); orders(id INT,sku TEXT,at INT,cut INT)。'
@@ -27,9 +29,13 @@ DDL = {
     'legs':'id INTEGER,src TEXT,dst TEXT,dep INTEGER,arr INTEGER,fare INTEGER',
 }
 SPECS.update(EXTRA)
+SPECS.update(V5_SPECS)
+DDL.update(V5_DDL)
 
 
 def fixture(code, seed):
+    if code in V5_FIXTURES:
+        return V5_FIXTURES[code](seed)
     if code=='X04':
         return payroll(seed)
     if code=='R24':

@@ -36,21 +36,21 @@ class AssessmentTests(unittest.TestCase):
     def test_complete_full_run(self):
         r=self.exercise()
         s=r['summary']
-        self.assertEqual((r['status'],s['total'],s['graded'],s['speed_n']),('完成',100,39,3))
+        self.assertEqual((r['status'],s['total'],s['graded'],s['speed_n']),('完成',100,51,3))
         self.assertEqual((s['cache']['hits'],s['cache']['known'],s['cache']['attempted']),(2,2,4))
         self.assertEqual(s['tps'],20)
         self.assertEqual(s['priced'],s['attempted'])
         self.assertGreater(s['price'][1],s['price'][0])
-        self.assertEqual(s['attempted'],67)
-        self.assertEqual(s['diagnostics']['full'],39)
+        self.assertEqual(s['attempted'],79)
+        self.assertEqual(s['diagnostics']['full'],51)
         self.assertEqual(len(r['measurement']['form_sha256']),64)
 
     def test_incomplete_has_range(self):
         r=self.exercise(lambda job,row:dict(row,ok=False,error='network') if job['id']=='R21' else row)
         self.assertIsNone(r['summary']['total'])
-        self.assertEqual(r['summary']['graded'],38)
+        self.assertEqual(r['summary']['graded'],50)
         self.assertEqual(r['summary']['diagnostics']['missing'],1)
-        self.assertEqual(r['summary']['bounds'],[98,100])
+        self.assertEqual(r['summary']['bounds'],[98.6,100])
 
     def test_stop_on_auth(self):
         r=self.exercise(lambda j,r:dict(ok=False,http=401,error='unauthorized'))
@@ -73,7 +73,7 @@ class AssessmentTests(unittest.TestCase):
             if job.get('condition'):row['usage']['cached']=0
             return row
         r=self.exercise(change,model='new-model')
-        self.assertEqual(r['summary']['total'],98)
+        self.assertEqual(r['summary']['total'],98.6)
         self.assertEqual(r['summary']['diagnostics']['truncated'],1)
         self.assertEqual(r['summary']['cache']['rate'],0)
         self.assertIsNone(r['summary']['price'])

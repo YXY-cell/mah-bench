@@ -107,14 +107,15 @@ class Page(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.reply(403,{})
         path=urlsplit(self.path).path
-        assets={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/regression.js':('regression.js','text/javascript'),'/app.css':('app.css','text/css')}
+        assets={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/catalog.js':('catalog.js','text/javascript'),'/regression.js':('regression.js','text/javascript'),'/app.css':('app.css','text/css')}
         if path in assets:
             filename,ctype=assets[path]
             return self.reply(200,(ASSETS/filename).read_bytes(),ctype+'; charset=utf-8')
         if path=='/api/status':
             return self.reply(200,dict(app='MyArtHub Bench',version=VERSION,manual_key=True,configured=True,
                                        custom_protocols=PROTOCOLS,tasks=len(TASKS)+len(TOOLS),groups=GROUPS,exam_suites=list(EXAMS),
-                                       task_catalog=[{k:t[k] for k in ('id','group','title')} for t in TASKS+TOOLS]))
+                                       task_catalog=[{k:t[k] for k in ('id','group','title','level','prompt') if k in t}
+                                                     for t in TASKS+TOOLS]))
         sample=re.fullmatch('/api/papers/challenge/sample/(F4[1-3])',path)
         if sample:
             task=next(t for t in TASKS if t['id']==sample[1])

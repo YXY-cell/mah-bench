@@ -1,4 +1,4 @@
-"""Measurement contract for the MAH-4.0 general form."""
+"""Measurement contract for the general challenge form."""
 import hashlib
 import json
 
@@ -19,7 +19,8 @@ def measurement(tasks, tools, rules, weights):
     root = Path(__file__).resolve().parent
     from bench import SYSTEM
     dependencies = ('studio_challenge_sql.py', 'studio_challenge_advanced.py', 'studio_challenge.py',
-                    'studio_challenge_tools.py', 'studio_frontend.py', 'v4_bank.py', 'general_v3_measure.py', 'score.py', 'studio_run.py')
+                    'studio_challenge_tools.py', 'studio_frontend.py', 'v4_bank.py', 'v5_bank.py', 'v5_policy.py', 'v5_sql.py',
+                    'general_v3_measure.py', 'score.py', 'studio_run.py')
     sources = [root.joinpath(name).read_text(encoding='utf8') for name in dependencies]
     snapshot = json.dumps([tasks, tools, rules, SYSTEM, weights, config, sources], sort_keys=True,
                           ensure_ascii=False, separators=(',', ':'))

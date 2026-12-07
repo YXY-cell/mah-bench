@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MyArtHub 模型评测台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script defer src="/regression.js"></script><script defer src="/app.js"></script></head>
+<title>MyArtHub 模型评测台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script defer src="/regression.js"></script><script defer src="/catalog.js"></script><script defer src="/app.js"></script></head>
 <body><header><div class="brand"><span class="mark" aria-hidden="true">M</span><b>MyArtHub</b><span class="divider"></span>模型评测台</div><span class="local"><i></i>本地工作台</span></header>
 <main><nav aria-label="评测导航"><button data-tab="lab" aria-current="page">评测台</button><button data-tab="history">历史对比</button><button data-tab="method">评分说明</button></nav>
 <section id="lab">
-<div class="hero"><div class="hero-copy"><h1>模型能力评测</h1><p>用同一套任务比较模型，逐题检查它答对了什么。</p></div>
+<div class="hero"><div class="hero-copy"><h1>模型能力评测</h1><p>连接模型，运行试卷，逐题核对答案与得分。</p><p id="paperNote" class="paper-note"></p><div class="hero-actions"><button id="browsePaper" type="button" class="secondary" disabled>浏览本卷题目</button><button id="browseFrontier" type="button" class="link" hidden>看极限题</button></div></div>
 <form id="launch" autocomplete="off">
 <label for="baseUrl">API 基址（单测及队列共用）</label>
 <div class="inputrow"><input id="baseUrl" name="base_url" type="url" autocomplete="off" spellcheck="false" placeholder="https://beidaotoken.cloud/v1beta" aria-describedby="baseHelp"></div>
@@ -12,10 +12,16 @@
 <label for="protocol">调用协议</label><div class="inputrow"><select id="protocol" name="protocol" disabled><option value="auto">auto · MyArtHub 自动探测</option><option value="gemini">gemini · Gemini</option><option value="chat">chat · Chat Completions</option><option value="messages">messages · Anthropic Messages</option><option value="responses">responses · OpenAI Responses</option></select></div>
 <label for="apiKey">目标服务的 API 密钥</label>
 <div class="inputrow"><input id="apiKey" type="password" autocomplete="off" spellcheck="false" required aria-describedby="keyHelp config"></div>
-<small id="keyHelp">本次密钥将发往 MyArtHub（https://myarthub.top）。请使用该站点签发的密钥。提交成功后清空密钥框。</small><br>
-<label for="paper">选择试卷（单测及等待队列共用）</label><div class="inputrow"><select id="paper"><option value="challenge">通用挑战 · 正在读取题库</option><option value="cs408">考研 408 · 50 题</option><option value="math1">考研数学一 · 50 题</option></select></div><label for="model">目标服务的模型名</label><div class="inputrow"><input id="model" list="models" placeholder="例如 gpt-6.2-astra" autocomplete="off" maxlength="128" required><datalist id="models"><option>gpt-6.2-astra</option><option>gemini-4-neon</option><option>gemini-4-argon</option></datalist><button id="start" type="submit" class="primary" disabled>开始评测 <span aria-hidden="true">↗</span></button></div><small id="config">正在检查本地服务…</small></form></div>
-<p id="paperNote" class="muted"></p><details id="challengePreview" class="panel"><summary>查看通用挑战各项任务</summary><div id="preview" class="cards"></div></details><details id="paperPreview" class="panel" hidden><summary>预览本卷 50 道题（不调用模型）</summary><ol id="paperQuestions"></ol></details>
-<p id="alert" role="alert" hidden></p>
+<small id="keyHelp">本次密钥将发往 MyArtHub（https://myarthub.top）。请使用该站点签发的密钥。提交成功后清空密钥框。</small>
+<label for="paper">选择试卷（单测及等待队列共用）</label><div class="inputrow"><select id="paper"><option value="challenge">通用挑战 · 正在读取题库</option><option value="cs408">考研 408 · 50 题</option><option value="math1">考研数学一 · 50 题</option></select></div><label for="model">目标服务的模型名</label><div class="inputrow"><input id="model" list="models" placeholder="例如 gpt-6.2-astra" autocomplete="off" maxlength="128" required><datalist id="models"><option>gpt-6.2-astra</option><option>gemini-4-neon</option><option>gemini-4-argon</option></datalist><button id="start" type="submit" class="primary" disabled>开始评测 <span aria-hidden="true">↗</span></button></div><small id="config" role="status">正在检查本地服务…</small><button type="button" id="retryConfig" class="link" hidden>重新连接</button></form></div>
+<details id="challengePreview" class="panel catalog-panel"><summary>通用挑战题库</summary>
+<div class="catalog-filters">
+<label>搜索题目<input type="search" id="taskSearch" placeholder="题号、题名或题面关键词"></label>
+<label>能力维度<select id="taskGroup"><option value="">全部维度</option></select></label>
+<label>难度<select id="taskLevel"><option value="">全部难度</option><option>极限</option><option>高难</option><option>未分级</option></select></label>
+<button id="clearFilters" type="button" class="secondary" hidden>清除筛选</button></div>
+<p id="taskCount" role="status" class="muted"></p><div id="preview"></div></details><details id="paperPreview" class="panel" hidden><summary>预览本卷 50 道题（不调用模型）</summary><ol id="paperQuestions"></ol></details>
+<p id="connection" role="status" hidden></p><p id="alert" role="alert" hidden></p>
 <section id="queuePanel" class="panel queue-panel">
 <div class="queue-head"><div><h3>等待队列</h3><small id="queueSummary" class="muted">按顺序逐个评测队列中的模型</small></div><button id="clearQueue" type="button" class="secondary" hidden>清空队列</button></div>
 <small id="queueHelp">使用上方选择的基址、协议、密钥和试卷。可按 Ctrl+Enter 或 ⌘+Enter 加入队列。</small>
@@ -34,7 +40,7 @@
 <section id="history" hidden><div class="sectionhead"><div><h1>历史对比</h1><p class="muted">同卷按版本分表，每表按开始时间排列。点选模型可查看答案和扣分原因。</p></div></div><label for="historyPaper">按试卷查看：</label><select id="historyPaper"><option value="challenge">通用题组</option><option value="cs408">考研 408</option><option value="math1">考研数学一</option></select><div class="panel scroll" id="historyList"></div><section id="archiveSection" hidden><h2>以往 DSH 实战</h2><p class="muted">旧版采用工程 35、科研 35、开源维护 30 分的量表，单独保留历史成绩。</p><div class="panel scroll" id="archives"></div></section></section>
 <section id="method" hidden><h1>评分说明</h1><div class="panel guide"><h3>考研独立试卷怎样计分</h3><p>408 和数学一各 50 题：简单 10、中难 20、高难 20。每题 2 分，最终数值或数组整体判分；整数精确匹配，小数允许绝对误差 0.000001。缺测保留分数区间。每题单独请求，最多 8192 个输出 token，不另外测速或测缓存。难度为命题分级，不等同于统考卷面分。</p><h3>挑战题组怎样计分</h3><div id="weights"></div>
 <p>各题按通过检查项的比例计分，同一维度内各题等权，再按维度权重加总。这些权重体现命题方对不同任务的取舍。所有题目均可判分后发布百分制总分。未完成时显示上下界，分别按全部缺测题和未尝试题得零分或满分计算。</p>
-<h3>判分与覆盖范围</h3><p>文本题核对结构化答案、计算结果、证据或隐藏判例。多轮工具题核对模拟系统里的查证、提交和最终报告。MAH-4.0 通用挑战共 39 题、10 个维度，前端与后端分别计分。前端题按提交的界面结构、指定布局、内容及控件状态判分；报告中可展开预览实际作品。普通能力题每次请求最多输出 8192 个 token，多轮工具题每次请求最多 4096 个。输出截断按零分计，服务或传输失败保留缺测。</p><p>报告将计划题目分为全对、部分正确、错误、输出截断、已尝试但缺测、尚未尝试六类，每题只计一次。可展开逐题依据核对原回答和各项检查。</p>
+<h3>判分与覆盖范围</h3><p>文本题核对结构化答案、计算结果、证据或隐藏判例。多轮工具题核对模拟系统里的查证、提交和最终报告。<span id="methodForm">通用挑战按维度分别计分。</span> 极限题中，SQL 在隐藏数据上运行，查询树按每条可达答复路径验证。前端题按提交的界面结构、指定布局、内容及控件状态判分；报告中可展开预览实际作品。普通能力题每次请求最多输出 8192 个 token，多轮工具题每次请求最多 4096 个。输出截断按零分计，服务或传输失败保留缺测。</p><p>报告将计划题目分为全对、部分正确、错误、输出截断、已尝试但缺测、尚未尝试六类，每题只计一次。可展开逐题依据核对原回答和各项检查。</p>
 <h3>速度、缓存与价格</h3><p>三次串行长输出取中位数。TPS 为接口报告的完成 token 数除以端到端耗时，可能包含思考 token。首字延迟从请求发起算到首次收到可见文本。样本数仅计完整输出。</p>
 <p>短、长材料分别做首读、同前缀改问、原样重放和改前缀对照。主卡只看改问与重放中答对校验码且明确上报缓存的请求。缓存字段缺失显示“未上报”，零命中单独计数。</p>
 <p>价格按本地价目快照、接口用量与请求日期回算。缺少缓存字段时显示计价范围，缺少用量或单价时标明覆盖数。站点返回可核对的余额时另列期间差额，其他客户端同期用量可能计入。费用、速度与稳定性独立展示。</p>

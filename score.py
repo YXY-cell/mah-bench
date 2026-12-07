@@ -30,11 +30,13 @@ def records(path):
 
 
 def extract(answer):
+    if not isinstance(answer, str):
+        return None
     text = answer.strip()
     wrapped = re.fullmatch(r'```(?:json)?\s*\n([\s\S]*?)\n```', text, re.IGNORECASE)
     try:
         return json.loads(wrapped[1] if wrapped else text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 

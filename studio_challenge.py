@@ -1,4 +1,4 @@
-"""MAH-4.0 challenge form. All models receive the same inputs and decision budgets."""
+"""MAH-5.0 challenge form. All models receive the same inputs and decision budgets."""
 import itertools
 import json
 from collections import Counter, defaultdict
@@ -10,8 +10,10 @@ from general_v3_tasks import TASKS as EXTENDED_TASKS
 from studio_frontend import TASKS as FRONT_TASKS, grade_front
 from v4_bank import TASKS as BANK_TASKS, grade_v4
 from studio_challenge_sql import SPECS, judge_sql
+from v5_bank import TASKS as V5_TASKS, SQL_LEVELS
+from v5_policy import grade_policy
 
-VERSION='MAH-4.0'
+VERSION='MAH-5.0'
 GROUPS = {
     'frontend': ('前端实现', 10), 'backend': ('后端实现', 10), 'project': ('项目理解', 10),
     'research': ('科研分析', 10), 'daily': ('规划优化', 10),
@@ -195,7 +197,10 @@ def schedule():
 
 TASKS=[dict(id=code,group='research' if code=='R24' else 'backend',title=title,prompt=spec+
             ' 提交 {"sql":"..."}。SQLite 单条只读 SELECT/WITH，可用窗口函数、递归 CTE 与常规标量函数。须适用于所有满足约束的输入。')
-       for code,(title,spec) in SPECS.items()] + [lease(),build_graph(),operational(),permutation(),clean_pairs(),missing(),shopping(),schedule()] + EXTENDED_TASKS + FRONT_TASKS + BANK_TASKS
+       for code,(title,spec) in SPECS.items()] + [lease(),build_graph(),operational(),permutation(),clean_pairs(),missing(),shopping(),schedule()] + EXTENDED_TASKS + FRONT_TASKS + BANK_TASKS + V5_TASKS
+for task in TASKS:
+    if task['id'] in SQL_LEVELS:
+        task['level'] = SQL_LEVELS[task['id']]
 
 BANK_IDS = {t['id'] for t in BANK_TASKS}
 
@@ -219,6 +224,8 @@ def grade(task,answer):
         return grade_v4(task,answer)
     obj=extract(answer)
     obj=obj if isinstance(obj,dict) else {}
+    if task['id'] == 'A52':
+        return grade_policy(obj)
     if task['id'] in SPECS:
         return judge_sql(task['id'],obj.get('sql'))
     if task['id']=='D22' and isinstance(obj.get('starts'),dict) and isinstance(obj.get('route'),str):

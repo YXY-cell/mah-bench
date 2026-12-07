@@ -7,6 +7,30 @@ from studio_challenge_sql import judge_sql
 from studio_challenge_tools import TOOLS, CaseSession
 
 QUERIES={
+'X51':'''WITH RECURSIVE
+ sizes(n) AS (SELECT count(*) FROM vertices),
+ masks(m) AS (VALUES(0) UNION ALL SELECT m+2 FROM masks,sizes WHERE m+2<(1<<(n-1))),
+ reach(m,v) AS (
+   SELECT m,0 FROM masks UNION
+   SELECT r.m,a.b FROM reach r JOIN arcs a ON a.a=r.v WHERE (r.m & (1<<a.b))=0),
+ cuts AS (
+   SELECT m,(SELECT coalesce(sum(cost),0) FROM vertices WHERE (m & (1<<id))!=0) cost,
+            (SELECT count(*) FROM vertices WHERE (m & (1<<id))!=0) k
+   FROM masks,sizes WHERE NOT EXISTS(SELECT 1 FROM reach WHERE reach.m=masks.m AND v=n-1)),
+ winners AS (SELECT * FROM cuts WHERE (cost,k)=(SELECT cost,k FROM cuts ORDER BY cost,k LIMIT 1))
+ SELECT cost,k,count(*),(SELECT coalesce(sum(1<<id),0) FROM vertices
+ WHERE NOT EXISTS(SELECT 1 FROM winners WHERE (m & (1<<id))=0)) FROM winners GROUP BY cost,k''',
+'X52':'''WITH RECURSIVE paths(mask,x,y,ord) AS (
+   VALUES(0,0,0,'') UNION ALL
+   SELECT mask | (1<<o.id),CASE w WHEN 0 THEN val ELSE x END,
+          CASE w WHEN 1 THEN val ELSE y END,ord || o.id
+   FROM paths JOIN ops o ON (mask & (1<<o.id))=0
+   WHERE CASE r WHEN 0 THEN x ELSE y END=need AND NOT EXISTS
+   (SELECT 1 FROM before_op p WHERE p.b=o.id AND (mask & (1<<p.a))=0)),
+ complete AS (SELECT ord FROM paths WHERE length(ord)=(SELECT count(*) FROM ops)),
+ pos AS (SELECT id,instr(ord,cast(id AS TEXT)) p FROM ops CROSS JOIN complete)
+ SELECT o.id,count(p),min(p),max(p),coalesce(sum(DISTINCT (1<<(p-1))),0)
+ FROM ops o LEFT JOIN pos ON pos.id=o.id GROUP BY o.id ORDER BY o.id''',
 'R24':'''WITH RECURSIVE p(i,mask,a,b,c) AS (VALUES(0,0,0,0,0)
  UNION ALL SELECT d.i,mask*2+(v=1),a+v*x,b+v*y,c+v*z FROM p JOIN pairs d ON d.i=p.i+1
  CROSS JOIN (SELECT 1 v UNION ALL SELECT -1)), o(name,stat) AS (
@@ -63,7 +87,8 @@ def actions(task):
 
 class ChallengeTests(unittest.TestCase):
     def test_sql_reference_and_mutations(self):
-        variants={'X01':('v.voided=0','1=1'),'X02':('priority DESC,id','priority ASC,id'),'X03':('arrival+2','arrival'),
+        variants={'X51':('ORDER BY cost,k','ORDER BY cost DESC,k'),'X52':('CASE r WHEN 0 THEN x ELSE y END=need','1=1'),
+                  'X01':('v.voided=0','1=1'),'X02':('priority DESC,id','priority ASC,id'),'X03':('arrival+2','arrival'),
                   'R24':('mx>=stat','mx>stat'),'X04':("op='U' AND (s IS NULL OR json_extract(undone,'$.'||ref))","op='U' AND s IS NULL")}
         for k,query in QUERIES.items():
             with self.subTest(k=k):

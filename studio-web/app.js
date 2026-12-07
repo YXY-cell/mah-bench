@@ -5,10 +5,6 @@
  const callProtocol=r=>r.protocol || (r.requested_protocol!=='auto' && r.requested_protocol) || '待探测';
  const fmt=(n,s='')=>n==null?'—':`${Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2})}${s}`;
  const active=s=>['运行中','排队中'].includes(s);
- const descriptions={
-  frontend:'生成可预览的界面，核对布局、内容与控件状态',backend:'按规格处理后端数据，在隐藏判例上核对结果',project:'跟踪项目事件、依赖和状态变化',research:'核对给定数据上的统计计算与结论',daily:'在时间和资源约束下选择可行方案',tools:'在模拟系统中查证记录并提交操作',
-  grounding:'根据给定材料核对事实与证据',instruction:'检查输出是否符合指定规则和限制',reasoning:'按题设条件推导可核验的结论',adaptation:'在规则或条件变化后修正答案'
- };
  const target=r=>r.base_url || 'MyArtHub（https://myarthub.top）';
  const outcomes={full:'全对',partial:'部分正确',wrong:'错误',truncated:'输出截断',missing:'已尝试但缺测',unattempted:'尚未尝试'};
  let selected=null, signature='',busy=false, submitting=false,known=[],currentView='lab',config=null,lastLiveId=null;
@@ -17,7 +13,9 @@
  function alertText(s){$('alert').textContent=s;$('alert').hidden=!s}
  function tab(name){currentView=name;for(const k of ['lab','history','method'])$(k).hidden=k!==name;document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
- function pick(id){selected=id;signature='';localStorage.setItem('myarthub-bench-selected',id);tab('lab')}
+ function remember(id){try{localStorage.setItem('myarthub-bench-selected',id)}catch{ /* Storage is optional. */ }}
+ function lastSelected(){try{return localStorage.getItem('myarthub-bench-selected')}catch{return null}}
+ function pick(id){selected=id;signature='';remember(id);tab('lab')}
  function price(r){const p=r.summary.price;if(!p)return '无定价数据';const f=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:4,maximumFractionDigits:5});return `${r.rate.currency} ${f(p[0])}${Math.abs(p[1]-p[0])>0.000005?'–'+f(p[1]):''}`}
  const papers={challenge:'通用挑战',cs408:'考研 408',math1:'考研数学一'};
  function paperInfo(){
@@ -25,7 +23,7 @@
   $('paperNote').textContent=suite==='challenge'?`${papers.challenge} ${config?.version||''} · ${fmt(config?.tasks)} 题 · ${Object.keys(config?.groups||{}).length} 个维度，加入队列时锁定本卷。`:`${papers[suite]} · 50 题，每题 2 分（简单 10 / 中难 20 / 高难 20）。${suite==='cs408'?'数据结构、计算机组成原理、操作系统、计算机网络':'高等数学、线性代数、概率论与数理统计'}。单独记分，加入队列时锁定本卷。`;
   $('challengePreview').hidden=suite!=='challenge';
   $('paperPreview').hidden=suite==='challenge';
-  $('historyPaper').value=suite; history();
+  $('browseFrontier').hidden=suite!=='challenge' || !config;
  }
  async function previewExam(){
   const suite=$('paper').value, panel=$('paperPreview');
@@ -50,9 +48,13 @@
   const lines=Array.from(samples.values()).filter(g=>g.scores.length>1).map(g=>`<li>${esc(g.model)} · ${esc(g.target)} · ${esc(g.protocol)} · 题本 ${esc(g.hash.slice(0,12))}：${g.scores.length} 次完整评测，最低 ${fmt(Math.min(...g.scores))} / 最高 ${fmt(Math.max(...g.scores))} 分</li>`);
   return lines.length?`<h4>同条件重复测量</h4><ul>${lines.join('')}</ul>`:'';
  }
+ let historySignature='';
  function history(){
   const filter=$('historyPaper').value, list=known.filter(r=>(r.suite||'challenge')===filter);
   $('archiveSection').hidden=filter!=='challenge'||!$('archives').childElementCount;
+  const nextSignature=JSON.stringify([filter,list]);
+  if(nextSignature===historySignature)return;
+  historySignature=nextSignature;
   if(!list.length){$('historyList').textContent='完成首次评测后，可在这里比较同版本模型。';return}
   const versions=new Map();
   for(const r of list){
@@ -98,7 +100,7 @@
   $('cache').innerHTML='<div class="scroll"><table><tr><th>条件</th><th>命中 / 上报</th><th>校验正确 / 请求</th><th>Token 覆盖</th></tr>'+Object.entries(s.controls).map(([k,c])=>`<tr><td>${labels[k]}</td><td>${c.hits} / ${c.known}</td><td>${c.correct} / ${c.attempted}</td><td>${fmt(c.coverage,'%')}</td></tr>`).join('')+'</table></div>';
   $('evidence').innerHTML=r.results.length?r.results.map(t=>{
     const rows=r.requests.filter(x=>x.id===t.id||x.id.startsWith(t.id+'-'));
-    return `<details class="case" data-key="${esc(t.id)}"><summary>${esc(t.id+' · '+t.title)} <span>${t.outcome?esc(outcomes[t.outcome]||t.outcome)+' · ':''}${t.points==null?'未判分':(r.suite_name?`${fmt(t.points*2)} / 2 分`:fmt(t.points*100,' 分'))}</span></summary><ul>${t.checks.map(c=>`<li>${c.ok?'✓':'✗'} ${esc(c.label)} · ${esc(c.detail)}</li>`).join('')}</ul>${t.issue?`<p>${esc(t.issue)}</p>`:''}${rows.map(x=>`<details><summary>查看题面及回答 ${esc(x.id)}</summary><pre>${esc(x.question||'')}\n\n${esc(x.answer||x.error_detail||x.error||'无正文')}</pre></details>`).join('')}</details>`}).join(''):'<small>正在等待首道题完成。</small>';
+    return `<details class="case" data-key="${esc(t.id)}"><summary>${esc(t.id+' · '+t.title)} <span>${t.outcome?esc(outcomes[t.outcome]||t.outcome)+' · ':''}${t.points==null?'未判分':(r.suite_name?`${fmt(t.points*2)} / 2 分`:fmt(t.points*100,' 分'))}</span></summary><ul>${t.checks.map(c=>`<li>${c.ok?'✓':'✗'} ${esc(c.label)} · ${esc(c.detail)}</li>`).join('')}</ul>${t.issue?`<p>${esc(t.issue)}</p>`:''}${rows.map(x=>`<details data-key="${esc(t.id+'/'+x.id)}"><summary>查看题面及回答 ${esc(x.id)}</summary><pre>${esc(x.question||'')}\n\n${esc(x.answer||x.error_detail||x.error||'无正文')}</pre></details>`).join('')}</details>`}).join(''):'<small>正在等待首道题完成。</small>';
   $('requests').innerHTML='<div class="scroll"><table><tr><th>阶段</th><th>任务</th><th>结果</th><th>输入 / 输出</th><th>缓存 token</th><th>耗时</th></tr>'+r.requests.map(x=>`<tr><td>${esc(x.phase)}</td><td>${esc(x.id)}</td><td>${esc(x.ok?'完整':x.error_detail||x.error||x.finish||'异常')}</td><td>${fmt(x.usage?.input)} / ${fmt(x.usage?.completion)}</td><td>${fmt(x.usage?.cached)}</td><td>${fmt(x.e2e,' s')}</td></tr>`).join('')+'</table></div>';
   document.querySelectorAll('[data-key]').forEach(x=>{if(open.has(x.dataset.key))x.open=true});
  }
@@ -128,6 +130,9 @@
   $('start').disabled=!!locked || singleLocked || !$('model').value.trim();
   $('enqueueBtn').disabled=!!locked || !queueModels().length;
   keyInput.readOnly=submitting;
+  $('paper').disabled=submitting;
+  $('model').readOnly=submitting;
+  $('queueInput').readOnly=submitting;
  }
  protocolInput.onchange=syncSubmission;
  for(const el of [baseInput,keyInput,$('model'),$('queueInput')])el.oninput=syncSubmission;
@@ -141,7 +146,7 @@
   else if(items.length){$('queueSummary').textContent=`队列中有 ${items.length} 个模型等待按序评测`}
   else{$('queueSummary').textContent='按顺序逐个评测队列中的模型'}
   $('queueList').hidden=!items.length;
-  $('queueList').innerHTML=items.map((item,idx)=>`<li><b>#${idx+1}</b><span>${esc(item.model)} · ${esc(target(item))} · ${esc(item.protocol||'auto')} · ${esc(papers[item.suite]||papers.challenge)}</span><button type="button" class="queue-remove" data-qid="${esc(item.qid)}" title="移出队列">✕</button></li>`).join('');
+  $('queueList').innerHTML=items.map((item,idx)=>`<li><b>#${idx+1}</b><span>${esc(item.model)} · ${esc(target(item))} · ${esc(item.protocol||'auto')} · ${esc(papers[item.suite]||papers.challenge)}</span><button type="button" class="queue-remove" data-qid="${esc(item.qid)}" aria-label="移出 ${esc(item.model)}" title="移出队列">✕</button></li>`).join('');
   $('queueList').querySelectorAll('[data-qid]').forEach(btn=>btn.onclick=async()=>{try{await post('/api/queue/remove',{qid:btn.dataset.qid});await refresh()}catch(e){alertText(e.message)}});
  }
  async function refresh(){
@@ -149,14 +154,15 @@
   const version=submissionVersion;
   try{const [runs,q]=await Promise.all([api('/api/runs'),api('/api/queue')]);
    if(version!==submissionVersion)return;
+   $('connection').hidden=true;
    known=runs;const live=known.find(r=>active(r.status));
    renderQueue(q);
-   if(live&&live.id!==lastLiveId){if(!selected||selected===lastLiveId){selected=live.id;signature='';localStorage.setItem('myarthub-bench-selected',selected)}lastLiveId=live.id}
-   if(!selected){const prev=localStorage.getItem('myarthub-bench-selected');selected=live?.id||known.find(r=>r.id===prev)?.id||known[0]?.id}
+   if(live&&live.id!==lastLiveId){if(!selected||selected===lastLiveId){selected=live.id;signature='';remember(selected)}lastLiveId=live.id}
+   if(!selected){const prev=lastSelected();selected=live?.id||known.find(r=>r.id===prev)?.id||known[0]?.id}
    const row=known.find(r=>r.id===selected);
    if(row){const sig=[row.id,row.base_url,row.protocol,row.status,row.stage,row.summary.attempted,row.summary.graded].join('|');if(sig!==signature){const r=await api('/api/runs/'+row.id);if(r.id===selected){render(r);signature=sig}}}
    history();
-  }catch(e){alertText('本地服务连接失败。'+e.message)}finally{busy=false}
+  }catch(e){$('connection').hidden=false;$('connection').textContent='连接中断，正在重试。'+e.message}finally{busy=false}
  }
  async function submitModels(event){
   event.preventDefault();
@@ -198,20 +204,23 @@
  let stopping=null;
  $('stop').onclick=async()=>{try{await post(`/api/runs/${selected}/stop`,{});stopping=selected;$('stop').disabled=true;$('stop').textContent='等待当前请求结束…'}catch(e){alertText(e.message)}};
  async function boot(){
+  $('retryConfig').hidden=true;
+  alertText('');
   try{config=await api('/api/status');$('version').textContent=config.version;$('config').textContent=config.manual_key===true && config.configured===true?'服务已就绪 · 每次提交需手动输入密钥':'本地服务尚未就绪，暂时无法提交。';
-   $('preview').innerHTML=Object.entries(config.groups).map(([k,[name,weight]])=>{
-     const items=(config.task_catalog||[]).filter(t=>t.group===k).map(t=>`<li>${esc(t.id)} · ${esc(t.title)}${['F41','F42','F43'].includes(t.id)?` <a href="/api/papers/challenge/sample/${t.id}" target="_blank" rel="noopener noreferrer">参考样例</a>`:''}</li>`);
-     return `<div class="card"><b>${esc(name)} · ${esc(weight)}%</b><span>${esc(descriptions[k])}</span><ul>${items.join('')}</ul></div>`
-    }).join('');
+   setupCatalog(config);
    const title=`${papers.challenge} · ${config.version} · ${config.tasks} 题`;
    $('paper').querySelector('[value="challenge"]').textContent=title;
+   $('methodForm').textContent=`${title}，共 ${Object.keys(config.groups).length} 个维度。`;
    $('weights').textContent=`${title}｜`+Object.values(config.groups).map(([n,w])=>`${n} ${w}%`).join('　');
    for(const opt of $('paper').options){if(opt.value!=='challenge')opt.disabled=!config.exam_suites?.includes(opt.value)}
    paperInfo();await refresh();setInterval(()=>{if(!document.hidden)refresh()},2500);
+  }catch(e){$('config').textContent='题库加载失败，请检查本地服务。';$('retryConfig').hidden=false;alertText(e.message);return}
+  try{
    const old=await api('/api/archives');
    if(old.length){$('archiveSection').hidden=$('historyPaper').value!=='challenge';$('archives').innerHTML='<table><tr><th>日期</th><th>模型</th><th>总分</th><th>工程 / 35</th><th>科研 / 35</th><th>开源 / 30</th><th>TPS</th><th>执行结果</th></tr>'+old.map(o=>`<tr>${[o.date,o.model,fmt(o.total),fmt(o.engineering),fmt(o.research),fmt(o.oss),fmt(o.tps),o.status].map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('')+'</table>'}
   }catch(e){alertText(e.message)}
  }
+ $('retryConfig').onclick=boot;
  boot();
 })();
 
