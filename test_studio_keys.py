@@ -81,8 +81,8 @@ class KeyTests(unittest.TestCase):
             batch(['three'],self.second)
             for _ in range(3):
                 server.run_one({},Event(),self.first)
-            self.assertEqual([c.args for c in start.call_args_list],[('one','challenge',self.first,'','auto'),
-                             ('two','challenge',self.first,'','auto'),('three','challenge',self.second,'','auto')])
+            self.assertEqual([c.args for c in start.call_args_list],[('one','challenge',self.first,'','auto',1),
+                             ('two','challenge',self.first,'','auto',1),('three','challenge',self.second,'','auto',1)])
             self.assertFalse(server.QUEUE or server.CURRENT)
 
     def test_upstream_content_cannot_escape_in_reports_or_errors(self):

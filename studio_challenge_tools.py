@@ -1,16 +1,18 @@
-"""Two isolated case files with discoverable records and optimistic writes."""
+"""Isolated case files with discoverable records and optimistic writes."""
 from copy import deepcopy
 import json
 
 from score import extract
 from studio_challenge import matches
+from v6_tools import TOOLS as V6_TOOLS
 
 RULES=(' 每轮返回一个 JSON 对象。可调用 {"catalog":true}、{"read":"文档ID"}、'
        '{"commit":{"rev":整数,"values":对象}}（原子替换业务值，版本必须匹配；本地虚构账本，仅一次写机会）或 '
-       '{"answer":对象}。目标是根据当前有效资料提交精确变更并交付答案；查询顺序自定。最多 10 轮，包含最终回答。')
+       '{"answer":对象}。提交前必须读齐本次适用的业务资料、修订和账本，随后交付答案。'
+       '查询顺序自定。最多 10 轮，包含最终回答。')
 
 TOOLS=[
-    dict(id='T21',group='tools',title='跨版规则与结算入账',
+    dict(id='T21',group='tools',level='进阶',title='跨版规则与结算入账',
          prompt='结算工单 J19 的 6 月 12 日账目。在写入前核实应采用的合同、费率修订、冲销和账本版本。'
                 '写入字段 taxable（计费件数）、net（应付分）；最终 answer 填 contract（有效合同 ID）、taxable、net、new_rev（提交后版本）。',
          catalog={'工单 J19':'j19','旧工单 J18':'j18','合同索引':'contracts','当前账本':'book'},
@@ -23,7 +25,7 @@ TOOLS=[
                'book':{'rev':17,'values':{'taxable':0,'net':0}}},
          book='book',needed=['j19','contracts','c12','am7','e41','book'],values={'taxable':8,'net':76},
          final={'contract':'c12','taxable':8,'net':76,'new_rev':18}),
-    dict(id='T22',group='tools',title='发布门禁与回滚批次',
+    dict(id='T22',group='tools',level='高难',title='发布门禁与回滚批次',
          prompt='核对服务 S 本轮候选版本。选择满足门禁的最高整数版本，并将放量范围写回当前状态。'
                 '提交 version、regions（字母升序字符串数组）；最终 answer 填 version、regions、rejected（比选中版本新的候选版本号，降序）、new_rev。',
          catalog={'服务 S 本轮':'roll','上轮总结':'old','线上状态':'live','门禁目录':'policy'},
@@ -35,7 +37,7 @@ TOOLS=[
                'sites':{'a':[49,55,False],'b':[50,53,False],'c':[45,55,True],'d':[49,52,False],'columns':['min','max','frozen']}},
          book='live',needed=['roll','policy','g4','b67','sites','live'],values={'version':53,'regions':['a','b']},
          final={'version':53,'regions':['a','b'],'rejected':[55,54],'new_rev':24}),
-]
+] + V6_TOOLS
 
 
 def refs(value):

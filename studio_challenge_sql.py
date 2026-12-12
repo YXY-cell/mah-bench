@@ -2,9 +2,14 @@
 from collections import defaultdict
 import random
 import sqlite3
+from threading import Lock
 from studio_challenge_advanced import EXTRA, payroll, sign_flips
 
 from v5_sql import SPECS as V5_SPECS, DDL as V5_DDL, FIXTURES as V5_FIXTURES
+from v6_sql import SPECS as V6_SPECS, DDL as V6_DDL, FIXTURES as V6_FIXTURES
+
+DATASETS = 32
+_SQL_LOCK = Lock()
 
 SPECS = {
     'X01': ('双时态价格账本',
@@ -30,10 +35,14 @@ DDL = {
 }
 SPECS.update(EXTRA)
 SPECS.update(V5_SPECS)
+SPECS.update(V6_SPECS)
 DDL.update(V5_DDL)
+DDL.update(V6_DDL)
 
 
 def fixture(code, seed):
+    if code in V6_FIXTURES:
+        return V6_FIXTURES[code](seed)
     if code in V5_FIXTURES:
         return V5_FIXTURES[code](seed)
     if code=='X04':
@@ -106,8 +115,15 @@ def fixture(code, seed):
 def judge_sql(code, query):
     if not isinstance(query,str) or not 0<len(query)<=16000:
         return [dict(label='提交可执行查询',ok=False,detail='需要 sql 字符串')]
+    # hard_heap_limit is shared by all connections in this process. Never let
+    # concurrently submitted solutions consume one another's grading budget.
+    with _SQL_LOCK:
+        return _evaluate(code, query)
+
+
+def _evaluate(code, query):
     checks=[]
-    for seed in range(24):
+    for seed in range(DATASETS):
         tables,expected=fixture(code,seed)
         db=sqlite3.connect(':memory:')
         try:
@@ -141,7 +157,7 @@ def judge_sql(code, query):
             if not hit:
                 idx=next((i for i,(x,y) in enumerate(zip(expected,actual)) if x!=y),min(len(actual),len(expected)))
                 detail=f'第 {idx+1} 行：预期 {expected[idx:idx+1]}，实际 {actual[idx:idx+1]}'
-        except sqlite3.Error as e:
+        except (sqlite3.Error, MemoryError, ValueError) as e:
             hit,detail=False,str(e)[:150]
         finally:
             db.close()

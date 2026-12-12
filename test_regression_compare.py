@@ -60,6 +60,22 @@ class ComparisonTests(unittest.TestCase):
         task = self.compare()['tasks'][2]
         self.assertEqual((task['baseline_outcome'], task['current_outcome'], task['delta']), ('wrong', 'truncated', 0))
 
+    def test_concurrency_and_score_resolution(self):
+        self.b['concurrency'] = 1
+        self.assertEqual(self.compare()['conditions']['concurrency'], 1)
+        self.b['concurrency'] = 3
+        with self.assertRaisesRegex(ValueError, '并发'):
+            self.compare()
+        self.a['concurrency'] = 3
+        for run in (self.a, self.b):
+            run['measurement']['task_levels'] = dict.fromkeys(run['measurement']['task_ids'], '高难')
+            for row in run['results']:
+                row['points'] = 1
+        self.b['results'][0]['points'] = .999
+        self.assertEqual(self.compare()['total_delta'], -.03)
+        self.b['results'][0]['points'] = .99999
+        self.assertEqual(self.compare()['current_total'], 99.99)
+
     def test_eligibility_and_earlier_in_absolute_time(self):
         for key, value in [('status', '运行中'), ('status', '未完成'), ('suite', 'cs408'), ('id', 'before'),
                            ('version', 'MAH-3.0'), ('model', 'other'), ('base_url', 'https://other.example/v1'),

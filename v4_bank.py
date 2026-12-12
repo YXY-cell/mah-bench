@@ -1,6 +1,6 @@
 """Deterministic MAH v4 tasks. Submitted pagination plans are data, never code."""
 import json
-import re
+from score import extract
 
 
 def _task(code, group, title, prompt, **expected):
@@ -146,16 +146,8 @@ def _show(value):
 
 def grade_v4(task, text):
     """Score a JSON (optionally fenced) response, preserving stable diagnostic labels."""
-    obj = {}
-    if isinstance(text, str) and len(text) <= 64000:
-        raw = text.strip()
-        fence = re.fullmatch(r'```(?:json)?\s*\n(.*?)\n```', raw, re.S | re.I)
-        try:
-            parsed = json.loads(fence[1] if fence else raw)
-            if isinstance(parsed, dict):
-                obj = parsed
-        except (ValueError, RecursionError):
-            pass
+    parsed = extract(text) if isinstance(text, str) and len(text) <= 64000 else None
+    obj = parsed if isinstance(parsed, dict) else {}
     if task['id'] == 'E41':
         plan = obj.get('plan')
         valid = _valid_plan(plan)

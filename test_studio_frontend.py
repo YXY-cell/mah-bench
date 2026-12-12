@@ -1,5 +1,6 @@
 """Self-test: python -m unittest -v test_studio_frontend"""
 import copy
+from itertools import combinations
 from html.parser import HTMLParser
 import json
 import unittest
@@ -36,7 +37,7 @@ class Markup(HTMLParser):
 
 class FrontendTests(unittest.TestCase):
     def test_references_and_alternative_copy(self):
-        self.assertEqual([task['id'] for task in TASKS], ['F41', 'F42', 'F43'])
+        self.assertEqual([task['id'] for task in TASKS], ['F41', 'F42', 'F43', 'F61', 'F62', 'F63', 'F64', 'F65', 'F66'])
         for task in TASKS:
             with self.subTest(code=task['id']):
                 doc = answer(task['id'])
@@ -48,9 +49,45 @@ class FrontendTests(unittest.TestCase):
                 self.assertTrue(html.startswith('<!doctype html>'))
                 markup = Markup(html)
                 self.assertIn(doc['title'], markup.text)
-                self.assertEqual(len(markup.attrs('section')), 2)
+                self.assertEqual(len(markup.attrs('section')), len(doc['panes']))
                 self.assertEqual(len(markup.attrs('h1')), 1)
                 self.assertIn('@media(min-width:48rem)', html)
+
+    def test_controls_and_domain_logic(self):
+        for code in ('F61', 'F62', 'F63', 'F64', 'F65', 'F66'):
+            doc = answer(code)
+            control = next(b for p in doc['panes'] for b in p['blocks'] if 'options' in b)
+            control['options'][0]['disabled'] ^= True
+            self.assertEqual(len(failures(code, doc)), 1)
+            control['options'][0]['hint'] = '未知'
+            self.assertEqual(len(failures(code, doc)), 2)
+            doc['panes'].reverse()
+            self.assertIn('分区与阅读顺序', failures(code, doc))
+        dependencies = dict(A='', B='A', C='A', D='BC', E='C', F='DE', G='B', H='FG')
+        selected, blocked = set('DG'), {'E'}
+        for _ in range(len(dependencies)):
+            required = {parent for item in selected for parent in dependencies[item]}
+            selected |= required
+            blocked |= {item for item, parents in dependencies.items() if blocked.intersection(parents)}
+        options = answer('F65')['panes'][0]['blocks'][0]['options']
+        self.assertEqual({o['label'] for o in options if o['selected']}, selected)
+        self.assertEqual({o['label'] for o in options if o['disabled']}, required | blocked)
+
+    def test_all_optimal_itineraries(self):
+        slots = [(0,4,6), (0,2,4), (2,5,8), (4,6,6), (5,7,5), (6,9,9), (7,9,4)]
+        plans = {}
+        for n in (1, 2, 3):
+            for indices in combinations(range(len(slots)), n):
+                if all(slots[i][1] <= slots[j][0] for i, j in combinations(indices, 2)):
+                    plans[''.join('ABCDEFG'[i] for i in indices)] = sum(slots[i][2] for i in indices)
+        best = max(plans.values())
+        winners = sorted(p for p, v in plans.items() if v == best)
+        choice, panels, _ = answer('F66')['panes']
+        options = choice['blocks'][0]['options']
+        self.assertEqual(choice['blocks'][1]['text'], f'总收益{best}')
+        self.assertEqual([p['label'] for p in panels['blocks']], winners)
+        self.assertEqual(''.join(o['label'] for o in options if o['selected']), winners[0])
+        self.assertEqual({o['label'] for o in options if not o['disabled']}, set(''.join(winners)))
 
     def test_ferry_wrong_but_renderable(self):
         doc = answer('F41')

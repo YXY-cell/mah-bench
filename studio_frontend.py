@@ -5,6 +5,7 @@ at the outer attribute boundary). Control state lasts only for the current docum
 """
 from html import escape
 import json
+from v6_frontend import CONTRACTS, build_tasks, grade_screen
 
 
 _SCHEMA = '''\n用 JSON 设计可直接渲染的界面，仅交一个对象，不加代码围栏。格式：
@@ -65,6 +66,7 @@ TASKS = [
                   _option('电池', '确认剩余电量。'), _option('存储卡', '确认封条完整。', True, True)])),
               _pane('封箱顺序', dict(kind='steps', items=['放入防潮包', '合上箱盖', '贴上交接签']))]),
 ]
+TASKS.extend(build_tasks(_SCHEMA))
 TASK_BY_ID = {t['id']: t for t in TASKS}
 
 
@@ -179,6 +181,8 @@ def grade_front(task, text):
     doc = _parse(text)
     if not isinstance(code, str) or code not in TASK_BY_ID or doc is None:
         return [dict(label='可渲染界面', ok=False, detail='需要已知任务和符合受限组件格式的 JSON 对象')]
+    if code in CONTRACTS:
+        return [dict(label=name, ok=ok, detail=detail) for name, ok, detail in grade_screen(code, doc)]
     title, layout, first, second = _BRIEFS[code]
     checks = [('页面结构', title in doc['title'] and [p['heading'] for p in doc['panes']] == [first, second],
                '主标题与两个分区的命名和阅读顺序'), ('响应式布局', doc['layout'] == layout, '窄屏单列，宽屏模式：' + layout)]

@@ -39,7 +39,7 @@ class EndpointTests(unittest.TestCase):
                 self.assertEqual((json.loads(body)['queue'][-1]['base_url'],server.QUEUE[-1].protocol),(base.rstrip('/'),protocol))
             with patch.object(server,'run'), patch.object(server,'start_report_locked') as start:
                 server.run_one({},None,self.key)
-                start.assert_called_once_with('demo','challenge',self.key,self.base,'gemini')
+                start.assert_called_once_with('demo','challenge',self.key,self.base,'gemini',1)
 
     def test_custom_protocol_request_urls_headers_and_payloads(self):
         for protocol,suffix,auth in [('gemini','/models/demo:streamGenerateContent?alt=sse','X-goog-api-key'),

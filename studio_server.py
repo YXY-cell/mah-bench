@@ -11,9 +11,10 @@ from urllib.parse import urlsplit, parse_qs
 from uuid import uuid4
 import webbrowser
 
-from studio_run import ACTIVE, GROUPS, ROOT, STORE, new_report, run, save
+from studio_run import (ACTIVE, GROUPS, MAX_CONCURRENCY, ROOT, STORE, new_report,
+                        run, save, validate_concurrency)
 from regression_compare import compare_runs
-from studio_frontend import preview_front
+from studio_frontend import TASK_BY_ID, preview_front
 from studio_exam import EXAMS, questions
 from studio_provider import routes, valid_key
 from studio_endpoint import PROTOCOLS, route_config
@@ -42,17 +43,19 @@ class PendingRun:
     key: str = field(repr=False)
     base_url: str = ''
     protocol: str = 'auto'
+    concurrency: int = 1
 
     def public(self):
-        return dict(qid=self.qid, model=self.model, suite=self.suite, base_url=self.base_url, protocol=self.protocol)
+        return dict(qid=self.qid, model=self.model, suite=self.suite, base_url=self.base_url,
+                    protocol=self.protocol, concurrency=self.concurrency)
 
 
 def queue_snapshot_locked():
     return [item.public() for item in QUEUE]
 
 
-def start_report_locked(model, suite, key, base_url='', protocol='auto'):
-    report=new_report(model, suite, base_url, protocol)
+def start_report_locked(model, suite, key, base_url='', protocol='auto', concurrency=1):
+    report=new_report(model, suite, base_url, protocol, concurrency)
     stop=threading.Event()
     save(report)
     worker=threading.Thread(target=run_one,args=(report,stop,key),daemon=True)
@@ -70,7 +73,7 @@ def run_one(report,stop,key):
             if QUEUE:
                 nxt=QUEUE.pop(0)
                 try:
-                    start_report_locked(nxt.model, nxt.suite, nxt.key, nxt.base_url, nxt.protocol)
+                    start_report_locked(nxt.model, nxt.suite, nxt.key, nxt.base_url, nxt.protocol, nxt.concurrency)
                 except Exception:
                     # A failed handoff leaves no worker to drain pending keys.
                     QUEUE.clear()
@@ -113,12 +116,13 @@ class Page(BaseHTTPRequestHandler):
             return self.reply(200,(ASSETS/filename).read_bytes(),ctype+'; charset=utf-8')
         if path=='/api/status':
             return self.reply(200,dict(app='MyArtHub Bench',version=VERSION,manual_key=True,configured=True,
+                                       max_concurrency=MAX_CONCURRENCY,
                                        custom_protocols=PROTOCOLS,tasks=len(TASKS)+len(TOOLS),groups=GROUPS,exam_suites=list(EXAMS),
                                        task_catalog=[{k:t[k] for k in ('id','group','title','level','prompt') if k in t}
                                                      for t in TASKS+TOOLS]))
-        sample=re.fullmatch('/api/papers/challenge/sample/(F4[1-3])',path)
-        if sample:
-            task=next(t for t in TASKS if t['id']==sample[1])
+        sample=re.fullmatch('/api/papers/challenge/sample/([^/]+)',path)
+        if sample and sample[1] in TASK_BY_ID:
+            task=TASK_BY_ID[sample[1]]
             html=preview_front(task['id'],json.dumps(task['expected'],ensure_ascii=False))
             return self.reply(200,html.encode('utf8'),'text/html; charset=utf-8',preview=True)
         if path.startswith('/api/papers/'):
@@ -135,7 +139,8 @@ class Page(BaseHTTPRequestHandler):
                 cur={'id':CURRENT['id'],'model':CURRENT.get('model',''),'suite':CURRENT.get('suite','challenge')} if CURRENT else None
                 if cur:
                     report=CURRENT.get('report',{})
-                    cur.update(base_url=report.get('base_url',''), protocol=report.get('protocol') or report.get('requested_protocol','auto'))
+                    cur.update(base_url=report.get('base_url',''), protocol=report.get('protocol') or report.get('requested_protocol','auto'),
+                               concurrency=report.get('concurrency',1))
                 items=queue_snapshot_locked()
             return self.reply(200,{'current':cur,'queue':items})
         if path=='/api/archives':
@@ -161,8 +166,8 @@ class Page(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self.reply(400,{'error':str(exc)})
             return self.reply(200,diff)
-        preview=re.fullmatch('/api/runs/('+ID+')/preview/(F4[1-3])',path)
-        if preview:
+        preview=re.fullmatch('/api/runs/('+ID+')/preview/([^/]+)',path)
+        if preview and preview[2] in TASK_BY_ID:
             record=STORE/(preview[1]+'.json')
             if record.is_file():
                 report=read(record)
@@ -180,7 +185,7 @@ class Page(BaseHTTPRequestHandler):
                     return self.reply(200,f.read_bytes(),download=True)
                 data=read(f)
                 for result in data['results']:
-                    if result['id'] in ('F41','F42','F43'):
+                    if result['id'] in TASK_BY_ID:
                         answer=next((row.get('answer') for row in data['requests'] if row.get('ok') and
                                      row.get('phase')=='能力' and row['id']==result['id']),None)
                         result['preview_available']=bool(answer and preview_front(result['id'],answer))
@@ -214,6 +219,7 @@ class Page(BaseHTTPRequestHandler):
             return self.reply(400,{'error':'请输入有效的 API Key'})
         if self.path in ('/api/runs','/api/queue'):
             try:
+                concurrency = validate_concurrency(args.get('concurrency',1))
                 base_url, protocol = route_config(args.get('base_url',''), args.get('protocol','auto'), key)
             except ValueError as exc:
                 return self.reply(400,{'error':str(exc)})
@@ -231,8 +237,8 @@ class Page(BaseHTTPRequestHandler):
             with LOCK:
                 if CURRENT:
                     return self.reply(409,{'error':'已有评测进行中','id':CURRENT['id']})
-                report=start_report_locked(model.strip(), suite, key, base_url, protocol)
-            return self.reply(202,{'id':report['id']})
+                report=start_report_locked(model.strip(), suite, key, base_url, protocol, concurrency)
+            return self.reply(202,{'id':report['id'],'concurrency':concurrency})
         if self.path=='/api/queue':
             raw=args.get('models') if 'models' in args else ([args['model']] if 'model' in args else None)
             if not isinstance(raw,list):
@@ -258,11 +264,11 @@ class Page(BaseHTTPRequestHandler):
                     return self.reply(400,{'error':f'等待队列最多容纳 {MAX_QUEUE} 个模型'})
                 started=None
                 if not CURRENT:
-                    started=start_report_locked(cleaned.pop(0), suite, key, base_url, protocol)['id']
+                    started=start_report_locked(cleaned.pop(0), suite, key, base_url, protocol, concurrency)['id']
                 for name in cleaned:
-                    QUEUE.append(PendingRun(uuid4().hex, name, suite, key, base_url, protocol))
+                    QUEUE.append(PendingRun(uuid4().hex, name, suite, key, base_url, protocol, concurrency))
                 items=queue_snapshot_locked()
-            return self.reply(202,{'started':started,'queued':len(cleaned),'queue':items})
+            return self.reply(202,{'started':started,'queued':len(cleaned),'queue':items,'concurrency':concurrency})
         if self.path=='/api/queue/remove':
             qid=args.get('qid')
             if not isinstance(qid,str) or not qid:
@@ -315,7 +321,16 @@ def main():
                 save(data)
     if args.open:
         webbrowser.open(url)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        # Python waits for executor workers on exit. Do not let them start
+        # more paid calls after the local server has been shut down.
+        with LOCK:
+            QUEUE.clear()
+            if CURRENT:
+                CURRENT['stop'].set()
+        server.server_close()
 
 
 if __name__=='__main__':

@@ -45,7 +45,7 @@ function setupCatalog(config) {
         const prompt = document.createElement('p');
         prompt.textContent = t.prompt;
         detail.append(summary, prompt);
-        if (['F41', 'F42', 'F43'].includes(t.id)) {
+        if (t.group === 'frontend') {
           const link = document.createElement('a');
           link.textContent = '打开参考样例';
           link.href = '/api/papers/challenge/sample/'+t.id;

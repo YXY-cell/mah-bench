@@ -7,6 +7,17 @@
 #launch label { display: block; margin-top: 12px; }
 #launch label:first-child { margin-top: 0; }
 #launch small { display: block; line-height: 1.5; overflow-wrap: anywhere; }
+.run-options { display: grid; grid-template-columns: minmax(0, 2fr) minmax(110px, 1fr); gap: 12px; margin-top: 12px; }
+#abilityProfile { margin-top: 14px; }
+#abilityProfile tbody tr:last-child { background: #f0f6ef; font-weight: 650; }
+#abilityProfile td, #abilityProfile thead th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+#abilityProfile small { display: block; margin-top: 10px; }
+#scores .scoreline { flex-wrap: wrap; }
+.split > .panel { min-width: 0; }
+@media(max-width: 430px) {
+  .run-options { grid-template-columns: 1fr; gap: 4px; }
+  .case summary span { display: block; float: none; }
+}
 .inputrow select, .catalog-filters input, .catalog-filters select, #historyPaper {
   width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid #adbbaf; border-radius: 7px;
   background: white; color: var(--ink); font: inherit;

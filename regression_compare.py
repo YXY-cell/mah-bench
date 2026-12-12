@@ -27,7 +27,10 @@ def _conditions(run):
     values = {key: run.get(key) for key in ('model', 'protocol', 'version')}
     if not all(isinstance(v, str) and v.strip() for v in values.values()):
         raise ValueError('记录缺少请求模型、协议或版本')
-    return dict(**values, base_url=run.get('base_url') or '', form_sha256=sha)
+    concurrency = run.get('concurrency', 1)
+    if type(concurrency) is not int or concurrency < 1:
+        raise ValueError('并发题数无效')
+    return dict(**values, base_url=run.get('base_url') or '', form_sha256=sha, concurrency=concurrency)
 
 
 def _index(run):
@@ -76,7 +79,7 @@ def compare_runs(baseline, current):
     """Return JSON-ready percentage point deltas (current minus baseline), or raise ValueError."""
     conditions = _conditions(baseline)
     if _conditions(current) != conditions:
-        raise ValueError('API 地址、请求模型、协议、版本和题本 SHA-256 必须一致')
+        raise ValueError('API 地址、请求模型、协议、并发题数、版本和题本 SHA-256 必须一致')
     if baseline['id'] == current['id'] or _instant(baseline.get('started')) >= _instant(current.get('started')):
         raise ValueError('基线必须是开始时间更早的另一条记录')
     ids, weights, before = _index(baseline)
@@ -112,8 +115,18 @@ def compare_runs(baseline, current):
             dim[key + '_graded'] = len(points)
             totals[idx] += sum(points)/planned*definition['weight']
         dimensions.append(dim)
-    scores = [round(t, 1) if n == len(ids) else None for t, n in zip(totals, coverage)]
-    total_delta = round(scores[1] - scores[0], 1) if None not in scores else None
+    # Historical forms published one decimal. Match the precision of the archived run.
+    scores = []
+    for run, total, graded in zip((baseline, current), totals, coverage):
+        if graded < len(ids):
+            scores.append(None)
+            continue
+        current_scale = 'task_levels' in run['measurement']
+        score = round(total, 2 if current_scale else 1)
+        if current_scale and any(row['points'] != 1 for row in run['results']):
+            score = min(score, 99.99)
+        scores.append(score)
+    total_delta = round(scores[1] - scores[0], 2) if None not in scores else None
     return dict(baseline_id=baseline['id'], current_id=current['id'], conditions=conditions, planned=len(ids),
                 baseline_graded=coverage[0], current_graded=coverage[1], baseline_total=scores[0],
                 current_total=scores[1], total_delta=total_delta, dimensions=dimensions, tasks=tasks)

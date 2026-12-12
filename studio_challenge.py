@@ -1,4 +1,4 @@
-"""MAH-5.0 challenge form. All models receive the same inputs and decision budgets."""
+"""MAH-6.0 challenge form. All models receive the same inputs and decision budgets."""
 import itertools
 import json
 from collections import Counter, defaultdict
@@ -12,8 +12,10 @@ from v4_bank import TASKS as BANK_TASKS, grade_v4
 from studio_challenge_sql import SPECS, judge_sql
 from v5_bank import TASKS as V5_TASKS, SQL_LEVELS
 from v5_policy import grade_policy
+from v6_inference import TASKS as INFERENCE
+from v6_applied import TASKS as APPLIED
 
-VERSION='MAH-5.0'
+VERSION='MAH-6.0'
 GROUPS = {
     'frontend': ('前端实现', 10), 'backend': ('后端实现', 10), 'project': ('项目理解', 10),
     'research': ('科研分析', 10), 'daily': ('规划优化', 10),
@@ -195,12 +197,29 @@ def schedule():
         dict(points=-neg,return_min=end,route=route,starts=starts))
 
 
-TASKS=[dict(id=code,group='research' if code=='R24' else 'backend',title=title,prompt=spec+
-            ' 提交 {"sql":"..."}。SQLite 单条只读 SELECT/WITH，可用窗口函数、递归 CTE 与常规标量函数。须适用于所有满足约束的输入。')
-       for code,(title,spec) in SPECS.items()] + [lease(),build_graph(),operational(),permutation(),clean_pairs(),missing(),shopping(),schedule()] + EXTENDED_TASKS + FRONT_TASKS + BANK_TASKS + V5_TASKS
-for task in TASKS:
-    if task['id'] in SQL_LEVELS:
-        task['level'] = SQL_LEVELS[task['id']]
+SQL_TASKS = [
+    dict(id=code, group='research' if code == 'R24' else 'backend', title=title, prompt=spec+
+         ' 提交 {"sql":"..."}。SQLite 单条只读 SELECT/WITH，可用窗口函数、递归 CTE 与常规标量函数。'
+         '须适用于所有满足约束的输入。查询上限 16000 字符，每组数据最多约 150 万条虚拟机指令。')
+    for code, (title, spec) in SPECS.items()
+]
+_CORE = [lease(), build_graph(), operational(), permutation(), clean_pairs(), missing(), shopping(), schedule()]
+_LEVELS = {
+    '进阶': 'F41 F42 F43 P22 P23 R41 G32 G33 G41 I31 I32 I33 E42 E43',
+    '高难': 'X01 X02 X03 E41 P21 P41 R21 R22 R23 D21 D22 G31 I41 Q31 Q32 Q33 Q41 A31 A32 A33 A41 X64',
+    '极限': 'X04 R24 X61 X62 X63',
+}
+_BY_ID = {tid: level for level, ids in _LEVELS.items() for tid in ids.split()} | SQL_LEVELS
+
+
+def with_level(task):
+    if 'level' in task:
+        return task
+    return dict(task, level=_BY_ID[task['id']])
+
+
+TASKS = [with_level(t) for t in SQL_TASKS + _CORE + EXTENDED_TASKS + FRONT_TASKS +
+         BANK_TASKS + V5_TASKS + INFERENCE + APPLIED]
 
 BANK_IDS = {t['id'] for t in BANK_TASKS}
 
@@ -209,7 +228,7 @@ def matches(actual,expected):
     if type(expected) is int:
         return type(actual) in (float,int) and actual == expected
     if type(expected) is float:
-        return type(actual) in (float,int) and abs(actual-expected)<=1e-6
+        return type(actual) in (float,int) and expected-1e-6 <= actual <= expected+1e-6
     if isinstance(expected,dict):
         return isinstance(actual,dict) and set(actual)==set(expected) and all(matches(actual[k],v) for k,v in expected.items())
     if isinstance(expected,list):

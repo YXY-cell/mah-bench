@@ -29,13 +29,31 @@ def records(path):
         return [json.loads(line) for line in source if line.strip()]
 
 
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError('重复的 JSON 字段')
+    return obj
+
+
+def _number(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError('只允许有限数')
+    return value
+
+
 def extract(answer):
     if not isinstance(answer, str):
         return None
     text = answer.strip()
     wrapped = re.fullmatch(r'```(?:json)?\s*\n([\s\S]*?)\n```', text, re.IGNORECASE)
     try:
-        return json.loads(wrapped[1] if wrapped else text)
+        value = json.loads(wrapped[1] if wrapped else text, object_pairs_hook=unique_object,
+                           parse_constant=_number, parse_float=_number)
+        # Reject escaped lone surrogates before they can enter UTF-8 reports.
+        json.dumps(value, ensure_ascii=False).encode('utf8')
+        return value
     except (ValueError, RecursionError):
         return None
 

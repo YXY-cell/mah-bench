@@ -31,6 +31,7 @@ const Regression = (() => {
         !/(Z|[+-]\d\d:\d\d)$/.test(r.started) || !Number.isFinite(Date.parse(r.started))) return null;
     // Keep saved baseline keys compatible for the historical default route.
     if (r.base_url) values.push(r.base_url);
+    if ((r.concurrency ?? 1) !== 1) values.push(r.concurrency);
     return JSON.stringify(values);
   }
   function display(data, host) {
@@ -64,14 +65,21 @@ const Regression = (() => {
     revision++;
     host.replaceChildren();
     $('comparison').hidden = (r.suite ?? 'challenge') !== 'challenge';
-    $('compareConditions').textContent = key ? `${r.model} · 协议 ${r.protocol} · ${r.version} · 题本 SHA-256 ${r.measurement.form_sha256}` : '仅能对照已完成且保存了协议、版本和题本指纹的通用挑战记录。';
+    $('compareConditions').textContent = key ? `${r.model} · 协议 ${r.protocol} · 并发 ${r.concurrency ?? 1} · ${r.version} · 题本 SHA-256 ${r.measurement.form_sha256}` : '仅能对照已完成且保存了协议、版本和题本指纹的通用挑战记录。';
     const choices = key ? known.filter(b => conditions(b) === key && b.id !== r.id && Date.parse(b.started) < Date.parse(r.started)) : [];
     choices.sort((a,b) => Date.parse(b.started)-Date.parse(a.started) || a.id.localeCompare(b.id));
     select.replaceChildren(new Option(choices.length ? '请选择基线' : '暂无符合条件的较早记录', ''));
     // Store only the report id. Eligibility is rechecked including the destination.
-    const storageKey = 'myarthub-regression-baseline:'+JSON.stringify([r.model,r.protocol,r.version,r.measurement?.form_sha256]);
+    const pinFields = [r.model, r.protocol, r.version, r.measurement?.form_sha256];
+    if ((r.concurrency ?? 1) !== 1) pinFields.push(r.concurrency);
+    const storageKey = 'myarthub-regression-baseline:' + JSON.stringify(pinFields);
     let pinned = '';
-    if (key) { try { pinned = localStorage.getItem(storageKey) || ''; } catch { /* Comparison still works without storage. */ } }
+    if (key) {
+      try {
+        const stored = localStorage.getItem(storageKey);
+        if (stored && known.some(item => item.id === stored && conditions(item) === key)) pinned = stored;
+      } catch { /* Comparison still works without storage. */ }
+    }
     for (const b of choices) select.add(new Option(`${new Date(b.started).toLocaleString('zh-CN')} · ${b.id} · 可评分 ${b.summary.graded}/${b.planned}`, b.id));
     if (choices.some(b => b.id === pinned)) select.value = pinned;
     const sync = () => {
@@ -103,7 +111,7 @@ const Regression = (() => {
   function artifacts(r) {
     const list = $('artifactList');
     list.replaceChildren();
-    const tasks = (r.suite ?? 'challenge') === 'challenge' ? r.results.filter(t => t.preview_available === true && ['F41','F42','F43'].includes(t.id)) : [];
+    const tasks = (r.suite ?? 'challenge') === 'challenge' ? r.results.filter(t => t.preview_available === true && t.group === 'frontend') : [];
     $('artifacts').hidden = !tasks.length;
     for (const t of tasks) {
       const details = node('details');
